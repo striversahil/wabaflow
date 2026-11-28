@@ -1,0 +1,304 @@
+import Link from "next/link";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  BarChart3,
+  CheckCircle2,
+  CircleDollarSign,
+  Clock3,
+  FileSpreadsheet,
+  LayoutTemplate,
+  MessageCircle,
+  Plus,
+  Send,
+  ShieldCheck,
+  Users,
+  Zap,
+} from "lucide-react";
+import { getCurrentUser } from "@/lib/auth";
+import { getDashboardData } from "@/lib/dashboard";
+import { getPublicSettings } from "@/lib/settings";
+import { formatCurrency, formatNumber, percent } from "@/lib/format";
+import { PageHeader, ProgressBar, StatCard } from "@/components/ui";
+import { StatusBadge } from "@/components/status";
+
+export const dynamic = "force-dynamic";
+
+export default async function OverviewPage() {
+  const [user, data, settings] = await Promise.all([
+    getCurrentUser(),
+    getDashboardData(),
+    getPublicSettings(),
+  ]);
+  if (!user) return null;
+
+  const sent = data.totals.sent;
+  const deliveryRate = percent(data.totals.delivered, sent);
+  const readRate = percent(data.totals.read, sent);
+  const maxWeekly = Math.max(1, ...data.weekly.map((day) => day.count));
+  const live = settings.meta.mode === "live";
+
+  return (
+    <div className="fade-up">
+      <PageHeader
+        eyebrow={live ? "Live workspace" : "Test workspace"}
+        title={"Good to see you, " + user.name.split(" ")[0] + "."}
+        description="Here is what your WhatsApp channel is doing right now."
+        actions={
+          <>
+            <Link href="/templates/new" className="btn btn-ghost">
+              <LayoutTemplate size={15} /> New template
+            </Link>
+            <Link href="/campaigns/new" className="btn btn-primary">
+              <Plus size={16} /> New campaign
+            </Link>
+          </>
+        }
+      />
+
+      <div className="mb-6 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Messages sent"
+          value={formatNumber(sent)}
+          hint={<span><span className="font-semibold text-emerald-600">{formatNumber(data.totals.activeCampaigns)}</span> active campaigns</span>}
+          icon={Send}
+          tone="emerald"
+          spark={data.weekly.map((day) => 8 + (day.count / maxWeekly) * 20)}
+        />
+        <StatCard
+          label="Delivery rate"
+          value={deliveryRate + "%"}
+          hint={formatNumber(data.totals.delivered) + " delivered of " + formatNumber(sent)}
+          icon={CheckCircle2}
+          tone="blue"
+          spark={[10, 14, 11, 18, 16, 22, 24]}
+        />
+        <StatCard
+          label="Read rate"
+          value={readRate + "%"}
+          hint={formatNumber(data.totals.read) + " customers opened the message"}
+          icon={BarChart3}
+          tone="violet"
+          spark={[8, 11, 9, 13, 17, 15, 20]}
+        />
+        <StatCard
+          label="Estimated spend"
+          value={formatCurrency(data.totals.spend)}
+          hint="Based on Meta per-message rates"
+          icon={CircleDollarSign}
+          tone="amber"
+          spark={[18, 14, 20, 13, 16, 11, 9]}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.55fr_1fr]">
+        <section className="app-card overflow-hidden">
+          <div className="flex items-start justify-between border-b border-slate-100 px-5 py-4">
+            <div>
+              <h2 className="text-[14px] font-semibold text-slate-900">Message activity</h2>
+              <p className="mt-0.5 text-[11.5px] text-slate-400">Successful deliveries and failures over the last 7 days</p>
+            </div>
+            <div className="flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">
+              <span className="live-dot" /> This week
+            </div>
+          </div>
+          <div className="px-5 pb-5 pt-6">
+            <div className="flex h-[184px] items-end gap-2 sm:gap-4">
+              {data.weekly.map((day, index) => {
+                const height = day.count === 0 ? 4 : Math.max(10, (day.count / maxWeekly) * 150);
+                const today = index === data.weekly.length - 1;
+                return (
+                  <div key={day.label + index} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
+                    <span className="text-[9.5px] font-medium tabular-nums text-slate-400">{day.count || ""}</span>
+                    <div
+                      title={day.count + " messages"}
+                      className={
+                        "w-full max-w-[38px] rounded-t-[7px] transition-all " +
+                        (today
+                          ? "bg-gradient-to-t from-emerald-500 to-emerald-300"
+                          : "bg-gradient-to-t from-slate-200 to-slate-100 hover:from-emerald-200 hover:to-emerald-100")
+                      }
+                      style={{ height: height + "px" }}
+                    />
+                    <span className={"text-[10px] " + (today ? "font-semibold text-slate-700" : "text-slate-400")}>{day.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          <div className="grid grid-cols-3 divide-x divide-slate-100 border-t border-slate-100">
+            <div className="px-5 py-3.5">
+              <p className="text-[10px] uppercase tracking-wide text-slate-400">Contacts reached</p>
+              <p className="mt-1 text-[15px] font-semibold text-slate-900">{formatNumber(data.totals.contacts)}</p>
+            </div>
+            <div className="px-5 py-3.5">
+              <p className="text-[10px] uppercase tracking-wide text-slate-400">Failures</p>
+              <p className="mt-1 text-[15px] font-semibold text-slate-900">{formatNumber(data.totals.failed)}</p>
+            </div>
+            <div className="px-5 py-3.5">
+              <p className="text-[10px] uppercase tracking-wide text-slate-400">Opt-outs</p>
+              <p className="mt-1 text-[15px] font-semibold text-slate-900">{formatNumber(data.totals.suppressions)}</p>
+            </div>
+          </div>
+        </section>
+
+        <section className="app-card flex flex-col overflow-hidden">
+          <div className="flex items-start justify-between border-b border-slate-100 px-5 py-4">
+            <div>
+              <h2 className="text-[14px] font-semibold text-slate-900">Template health</h2>
+              <p className="mt-0.5 text-[11.5px] text-slate-400">Meta review status at a glance</p>
+            </div>
+            <Link href="/templates" className="text-[11px] font-semibold text-emerald-600 hover:text-emerald-700">
+              View all
+            </Link>
+          </div>
+          <div className="space-y-2.5 px-5 py-4">
+            <div className="flex items-center justify-between rounded-xl bg-emerald-50/70 px-3.5 py-3">
+              <div className="flex items-center gap-2 text-[12px] font-medium text-emerald-800">
+                <CheckCircle2 size={14} /> Approved
+              </div>
+              <span className="text-[17px] font-semibold text-emerald-800">{data.templates.APPROVED || 0}</span>
+            </div>
+            <div className="flex items-center justify-between rounded-xl bg-amber-50/70 px-3.5 py-3">
+              <div className="flex items-center gap-2 text-[12px] font-medium text-amber-800">
+                <Clock3 size={14} /> In review
+              </div>
+              <span className="text-[17px] font-semibold text-amber-800">{data.templates.PENDING || 0}</span>
+            </div>
+            <div className="flex items-center justify-between rounded-xl bg-rose-50/70 px-3.5 py-3">
+              <div className="flex items-center gap-2 text-[12px] font-medium text-rose-800">
+                <MessageCircle size={14} /> Need attention
+              </div>
+              <span className="text-[17px] font-semibold text-rose-800">{data.templates.REJECTED || 0}</span>
+            </div>
+          </div>
+          <div className="mt-auto border-t border-slate-100 px-5 py-3.5">
+            <div className="flex items-start gap-2 text-[10.5px] leading-relaxed text-slate-400">
+              <ShieldCheck size={13} className="mt-0.5 shrink-0 text-emerald-500" />
+              Templates are reviewed by Meta. Most clear in minutes; utility templates are usually fastest.
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[1.55fr_1fr]">
+        <section className="app-card overflow-hidden">
+          <div className="flex items-start justify-between border-b border-slate-100 px-5 py-4">
+            <div>
+              <h2 className="text-[14px] font-semibold text-slate-900">Recent campaigns</h2>
+              <p className="mt-0.5 text-[11.5px] text-slate-400">Latest sends and their delivery progress</p>
+            </div>
+            <Link href="/campaigns" className="btn btn-ghost btn-sm">
+              All campaigns <ArrowRight size={13} />
+            </Link>
+          </div>
+          {data.campaigns.length === 0 ? (
+            <div className="px-5 py-12 text-center text-[12px] text-slate-400">
+              No campaigns yet. Create your first one from an approved template.
+            </div>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Campaign</th>
+                    <th>Status</th>
+                    <th>Audience</th>
+                    <th>Progress</th>
+                    <th className="text-right">Open</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.campaigns.map((campaign) => {
+                    const progress = percent(
+                      campaign.sent_count + campaign.failed_count,
+                      campaign.total_count
+                    );
+                    return (
+                      <tr key={campaign.id}>
+                        <td>
+                          <div className="flex items-center gap-2.5">
+                            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500">
+                              <Send size={13} />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="max-w-[190px] truncate text-[12.5px] font-medium text-slate-800">{campaign.name}</p>
+                              <p className="mt-0.5 text-[10px] text-slate-400">{campaign.template_name}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td><StatusBadge status={campaign.status} /></td>
+                        <td className="text-[11.5px] tabular-nums text-slate-500">{formatNumber(campaign.total_count)}</td>
+                        <td>
+                          <div className="w-[86px]">
+                            <ProgressBar value={progress} tone={campaign.status === "FAILED" ? "rose" : "emerald"} />
+                            <p className="mt-1 text-[9.5px] tabular-nums text-slate-400">{progress}%</p>
+                          </div>
+                        </td>
+                        <td className="text-right">
+                          <Link href={"/campaigns/" + campaign.id} className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                            <ArrowUpRight size={14} />
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <div className="space-y-4">
+          <section className="app-card overflow-hidden">
+            <div className="border-b border-slate-100 px-5 py-4">
+              <h2 className="text-[14px] font-semibold text-slate-900">Quick actions</h2>
+              <p className="mt-0.5 text-[11.5px] text-slate-400">The fastest path to your next send</p>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {[
+                { href: "/campaigns/new", icon: Zap, title: "Launch a campaign", note: "Pick a template, upload numbers, send" },
+                { href: "/templates/new", icon: LayoutTemplate, title: "Create a template", note: "Build once, reuse for every campaign" },
+                { href: "/audience", icon: Users, title: "Review opt-outs", note: "Keep your audience clean and compliant" },
+              ].map((item) => (
+                <Link key={item.href} href={item.href} className="flex items-center gap-3 px-5 py-3.5 transition hover:bg-slate-50/70">
+                  <div className="grid h-8 w-8 place-items-center rounded-lg bg-slate-100 text-slate-500">
+                    <item.icon size={14} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[12px] font-medium text-slate-800">{item.title}</p>
+                    <p className="mt-0.5 truncate text-[10.5px] text-slate-400">{item.note}</p>
+                  </div>
+                  <ArrowRight size={13} className="text-slate-300" />
+                </Link>
+              ))}
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-emerald-200/70 bg-gradient-to-br from-emerald-50 to-white p-5">
+            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-emerald-700">
+              <FileSpreadsheet size={13} /> Import tip
+            </div>
+            <p className="mt-2 text-[12.5px] font-medium text-slate-800">One column per variable. One row per person.</p>
+            <p className="mt-1.5 text-[11.5px] leading-relaxed text-slate-500">
+              WabaFlow maps your sheet automatically, normalises numbers and removes duplicates before anything is sent.
+            </p>
+            <Link href="/api/sample-excel" className="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800">
+              Download sample Excel <ArrowUpRight size={12} />
+            </Link>
+          </section>
+
+          {!live ? (
+            <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200/80 bg-amber-50/80 px-4 py-3.5">
+              <ShieldCheck size={15} className="mt-0.5 shrink-0 text-amber-600" />
+              <p className="text-[11px] leading-relaxed text-amber-800">
+                <span className="font-semibold">Test mode is on.</span> Messages are simulated locally — perfect for
+                rehearsing a campaign before connecting Meta.
+              </p>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,98 @@
+x-app-env: &app-env
+  DATABASE_URL: postgres://wa:wa@postgres:5432/wa
+  REDIS_URL: redis://redis:6379
+  SESSION_SECRET: change-me-in-production-session-secret
+  ENCRYPTION_KEY: change-me-in-production-encryption-key
+  ADMIN_EMAIL: admin@wabaflow.app
+  ADMIN_PASSWORD: admin123
+  SEED_DEMO: "true"
+  META_MODE: mock
+  META_GRAPH_VERSION: v27.0
+  META_VERIFY_TOKEN: wabaflow-verify
+  DEFAULT_COUNTRY: IN
+  APP_URL: http://localhost:3000
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: wabaflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: wa
+      POSTGRES_USER: wa
+      POSTGRES_PASSWORD: wa
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wa -d wa"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    image: redis:7-alpine
+    container_name: wabaflow-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  app:
+    build:
+      context: .
+      target: runner
+    container_name: wabaflow-app
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      APP_URL: http://localhost:3005
+    ports:
+      - "3005:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  worker:
+    build:
+      context: .
+      target: worker
+    container_name: wabaflow-worker
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+    command: ["npx", "tsx", "worker.ts"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  tunnel:
+    build:
+      context: .
+      dockerfile: Dockerfile.tunnel
+    container_name: wabaflow-tunnel
+    restart: unless-stopped
+    env_file:
+      - .env.tunnel
+    environment:
+      BACKEND_INTERNAL_URL: http://app:3000
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  redisdata:

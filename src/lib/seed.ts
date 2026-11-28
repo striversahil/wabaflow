@@ -1,0 +1,279 @@
+import type { Pool } from "pg";
+import { randomUUID } from "node:crypto";
+import { hashPassword } from "./password";
+
+interface SeedTemplate {
+  name: string;
+  category: string;
+  status: string;
+  headerType: string;
+  headerText?: string;
+  media?: string;
+  body: string;
+  footer?: string;
+  buttons: unknown[];
+  samples: Record<string, string>;
+  rejection?: string;
+  quality?: string;
+  submittedDaysAgo?: number;
+}
+
+const NAMES = ["Aarav", "Meera", "Rohan", "Ananya", "Kabir", "Ishita", "Vivaan", "Sara", "Arjun", "Diya"];
+const TEMPLATES: SeedTemplate[] = [
+  {
+    name: "monsoon_offer",
+    category: "MARKETING",
+    status: "APPROVED",
+    headerType: "IMAGE",
+    media: "https://images.unsplash.com/photo-1515694346937-94d85e41e6f0?auto=format&fit=crop&w=900&q=80",
+    body: "Hi {{1}} 🌧️\n\nOur monsoon collection is live with up to 30% off. Use code {{2}} at checkout.\n\nFree delivery on orders above ₹999.",
+    footer: "Reply STOP to opt out",
+    buttons: [
+      { type: "URL", text: "Shop now", url: "https://example.com/monsoon" },
+      { type: "QUICK_REPLY", text: "Not interested" },
+    ],
+    samples: { "1": "Aarav", "2": "RAIN30" },
+    quality: "GREEN",
+    submittedDaysAgo: 12,
+  },
+  {
+    name: "order_shipped",
+    category: "UTILITY",
+    status: "APPROVED",
+    headerType: "NONE",
+    body: "Hi {{1}}, your order {{2}} has been shipped and will arrive by {{3}}. You can track it from your account.",
+    footer: "WabaFlow Commerce",
+    buttons: [{ type: "URL", text: "Track order", url: "https://example.com/track" }],
+    samples: { "1": "Meera", "2": "WF-20418", "3": "30 Nov" },
+    quality: "GREEN",
+    submittedDaysAgo: 20,
+  },
+  {
+    name: "appointment_reminder",
+    category: "UTILITY",
+    status: "APPROVED",
+    headerType: "TEXT",
+    headerText: "Your appointment is coming up",
+    body: "Reminder: your appointment with {{1}} is on {{2}} at {{3}}. Reply RESCHEDULE if you need a new time.",
+    footer: "WabaFlow Care",
+    buttons: [{ type: "QUICK_REPLY", text: "Confirm" }],
+    samples: { "1": "Dr. Rao", "2": "2 Dec", "3": "4:30 PM" },
+    quality: "YELLOW",
+    submittedDaysAgo: 8,
+  },
+  {
+    name: "festive_discount",
+    category: "MARKETING",
+    status: "REJECTED",
+    headerType: "NONE",
+    body: "Flat 40% off everything this weekend only. No minimum order. Shop now before it ends.",
+    footer: "Reply STOP to opt out",
+    buttons: [{ type: "URL", text: "Buy now", url: "https://example.com/sale" }],
+    samples: {},
+    rejection: "INCORRECT_CATEGORY",
+    submittedDaysAgo: 3,
+  },
+  {
+    name: "new_arrivals",
+    category: "MARKETING",
+    status: "DRAFT",
+    headerType: "NONE",
+    body: "Hi {{1}}, our new arrivals just landed. Take a look and tell us what you think.",
+    footer: "Reply STOP to opt out",
+    buttons: [],
+    samples: { "1": "Kabir" },
+  },
+];
+
+async function insertTemplate(pool: Pool, item: SeedTemplate): Promise<string> {
+  const id = randomUUID();
+  const submitted = item.submittedDaysAgo
+    ? new Date(Date.now() - item.submittedDaysAgo * 24 * 60 * 60 * 1000)
+    : null;
+  await pool.query(
+    "INSERT INTO templates (id, meta_id, name, language, category, header_type, header_text, header_media_url, body_text, footer_text, buttons, samples, status, rejection_reason, quality, submitted_at, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13,$14,$15,$16,$17,$17)",
+    [
+      id,
+      item.status === "DRAFT" ? null : "mock_seed_" + id.slice(0, 8),
+      item.name,
+      "en_US",
+      item.category,
+      item.headerType,
+      item.headerText || null,
+      item.media || null,
+      item.body,
+      item.footer || null,
+      JSON.stringify(item.buttons),
+      JSON.stringify(item.samples),
+      item.status,
+      item.rejection || null,
+      item.quality || null,
+      submitted,
+      submitted || new Date(),
+    ]
+  );
+  await pool.query(
+    "INSERT INTO template_events (id, template_id, status, note) VALUES ($1,$2,$3,$4)",
+    [randomUUID(), id, item.status, item.rejection ? "Rejected by Meta: " + item.rejection : "Seed template"]
+  );
+  return id;
+}
+
+function recipientStatus(index: number, mode: string): string {
+  if (mode === "completed") {
+    if (index % 41 === 0) return "FAILED";
+    if (index % 5 === 0) return "READ";
+    if (index % 3 === 0) return "SENT";
+    return "DELIVERED";
+  }
+  if (mode === "paused") {
+    if (index < 18) {
+      if (index % 11 === 0) return "FAILED";
+      return index % 4 === 0 ? "READ" : "DELIVERED";
+    }
+    return "PENDING";
+  }
+  return "PENDING";
+}
+
+async function insertCampaign(
+  pool: Pool,
+  args: {
+    name: string;
+    templateId: string;
+    templateBody: string;
+    total: number;
+    mode: string;
+    rate: number;
+    createdDaysAgo: number;
+    media?: string;
+  }
+): Promise<void> {
+  const campaignId = randomUUID();
+  const statuses: string[] = [];
+  for (let index = 0; index < args.total; index += 1) {
+    statuses.push(recipientStatus(index, args.mode));
+  }
+  const count = (wanted: string[]) => statuses.filter((value) => wanted.includes(value)).length;
+  const sent = count(["SENT", "DELIVERED", "READ"]);
+  const delivered = count(["DELIVERED", "READ"]);
+  const read = count(["READ"]);
+  const failed = count(["FAILED"]);
+  const skipped = count(["SKIPPED"]);
+  const created = new Date(Date.now() - args.createdDaysAgo * 24 * 60 * 60 * 1000);
+  const campaignStatus = args.mode === "completed" ? "COMPLETED" : args.mode === "paused" ? "PAUSED" : "DRAFT";
+  await pool.query(
+    "INSERT INTO campaigns (id, name, template_id, status, rate, total_count, sent_count, delivered_count, read_count, failed_count, skipped_count, estimated_cost, created_at, started_at, completed_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$13)",
+    [
+      campaignId,
+      args.name,
+      args.templateId,
+      campaignStatus,
+      args.rate,
+      args.total,
+      sent,
+      delivered,
+      read,
+      failed,
+      skipped,
+      Math.round(args.total * 0.0125 * 10000) / 10000,
+      created,
+      args.mode === "draft" ? null : created,
+      args.mode === "completed" ? new Date(created.getTime() + 3600000) : null,
+    ]
+  );
+  if (args.mode === "draft") return;
+  const variableCount = (args.templateBody.match(/{{\s*[a-zA-Z0-9_]+\s*}}/g) || []).length;
+  for (let index = 0; index < args.total; index += 1) {
+    const params: Record<string, string> = {};
+    for (let variable = 1; variable <= variableCount; variable += 1) {
+      if (variable === 1) params[String(variable)] = NAMES[index % NAMES.length];
+      else if (variable === 2) params[String(variable)] = "WF-" + String(20400 + index);
+      else params[String(variable)] = "2 Dec";
+    }
+    const status = statuses[index];
+    await pool.query(
+      "INSERT INTO campaign_recipients (id, campaign_id, row_number, phone, params, media_url, status, wamid, error_code, error_message, attempts, created_at, updated_at) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11,$12,$12)",
+      [
+        randomUUID(),
+        campaignId,
+        index + 2,
+        "+9198765" + String(10000 + index),
+        JSON.stringify(params),
+        args.media || null,
+        status,
+        status === "PENDING" ? null : "wamid.mock.seed." + campaignId.slice(0, 6) + "." + index,
+        status === "FAILED" ? "131026" : null,
+        status === "FAILED" ? "Recipient is not on WhatsApp" : null,
+        status === "PENDING" ? 0 : 1,
+        created,
+      ]
+    );
+  }
+}
+
+export async function seedDatabase(pool: Pool): Promise<void> {
+  const lock = await pool.connect();
+  try {
+    await lock.query("SELECT pg_advisory_lock($1)", [746352]);
+    const existing = await pool.query("SELECT count(*)::int AS count FROM users");
+    if (existing.rows[0].count > 0) return;
+
+    const email = process.env.ADMIN_EMAIL || "admin@wabaflow.app";
+    const password = process.env.ADMIN_PASSWORD || "admin123";
+    await pool.query(
+      "INSERT INTO users (id, email, name, password_hash, role) VALUES ($1,$2,$3,$4,$5)",
+      [randomUUID(), email.toLowerCase(), "Sahil", hashPassword(password), "admin"]
+    );
+
+    if (process.env.SEED_DEMO === "false") return;
+
+    const templateIds: string[] = [];
+    for (const item of TEMPLATES) {
+      templateIds.push(await insertTemplate(pool, item));
+    }
+
+    await insertCampaign(pool, {
+      name: "Monsoon early access",
+      templateId: templateIds[0],
+      templateBody: TEMPLATES[0].body,
+      total: 62,
+      mode: "completed",
+      rate: 15,
+      createdDaysAgo: 3,
+      media: TEMPLATES[0].media,
+    });
+    await insertCampaign(pool, {
+      name: "Appointment reminders — Tuesday",
+      templateId: templateIds[2],
+      templateBody: TEMPLATES[2].body,
+      total: 45,
+      mode: "paused",
+      rate: 10,
+      createdDaysAgo: 1,
+    });
+    await insertCampaign(pool, {
+      name: "Festive preview",
+      templateId: templateIds[3],
+      templateBody: TEMPLATES[3].body,
+      total: 0,
+      mode: "draft",
+      rate: 10,
+      createdDaysAgo: 0,
+    });
+
+    const suppress = ["+91987659999", "+919812345678", "+919900001111"];
+    for (const phone of suppress) {
+      await pool.query(
+        "INSERT INTO suppressions (id, phone, reason, source) VALUES ($1,$2,$3,$4) ON CONFLICT (phone) DO NOTHING",
+        [randomUUID(), phone, "Customer replied STOP", "webhook"]
+      );
+    }
+  } finally {
+    try {
+      await lock.query("SELECT pg_advisory_unlock($1)", [746352]);
+    } finally {
+      lock.release();
+    }
+  }
+}

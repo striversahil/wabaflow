@@ -1,0 +1,12 @@
+node_modules
+.next
+.env
+.env.local
+.env.tunnel
+.docker-config
+.npm-cache
+.npm-logs
+tsconfig.tsbuildinfo
+*.log
+coverage
+.DS_Store

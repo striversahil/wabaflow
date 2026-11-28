@@ -1,0 +1,351 @@
+import { createHmac, randomUUID } from "node:crypto";
+import type { ConnectionInfo, MetaConfig } from "./types";
+
+type ErrorBody = {
+  error?: {
+    message?: string;
+    type?: string;
+    code?: number;
+    error_subcode?: number;
+    error_user_title?: string;
+    error_user_msg?: string;
+  };
+};
+
+export class MetaError extends Error {
+  code: number | null;
+  title: string;
+  retryable: boolean;
+  httpStatus: number;
+
+  constructor(
+    message: string,
+    options: { code?: number | null; title?: string; retryable?: boolean; httpStatus?: number } = {}
+  ) {
+    super(message);
+    this.name = "MetaError";
+    this.code = options.code ?? null;
+    this.title = options.title ?? "Meta API error";
+    this.retryable = options.retryable ?? false;
+    this.httpStatus = options.httpStatus ?? 500;
+  }
+}
+
+export function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function retryableCode(code: number | null): boolean {
+  if (!code) return false;
+  return [130429, 131057, 131000, 131016].includes(code);
+}
+
+function graphUrl(config: MetaConfig, path: string): URL {
+  const clean = path.replace(/^\/+/, "");
+  return new URL("https://graph.facebook.com/" + config.graphVersion + "/" + clean);
+}
+
+async function graphRequest<T>(
+  config: MetaConfig,
+  path: string,
+  init: RequestInit = {}
+): Promise<T> {
+  if (!config.accessToken) {
+    throw new MetaError("No Meta access token is configured. Add one in Settings.", {
+      code: 190,
+      title: "Access token missing",
+      retryable: false,
+      httpStatus: 400,
+    });
+  }
+  const url = graphUrl(config, path);
+  if (config.appSecret) {
+    url.searchParams.set(
+      "appsecret_proof",
+      createHmac("sha256", config.appSecret).update(config.accessToken).digest("hex")
+    );
+  }
+  const headers: Record<string, string> = {
+    Authorization: "Bearer " + config.accessToken,
+    "Content-Type": "application/json",
+    ...(init.headers as Record<string, string> | undefined),
+  };
+  let response: Response;
+  try {
+    response = await fetch(url, { ...init, headers, signal: AbortSignal.timeout(25000) });
+  } catch (error) {
+    throw new MetaError("Could not reach Meta: " + (error instanceof Error ? error.message : "network error"), {
+      title: "Network error",
+      retryable: true,
+      httpStatus: 503,
+    });
+  }
+  const text = await response.text();
+  let body: unknown = {};
+  try {
+    body = text ? JSON.parse(text) : {};
+  } catch {
+    body = { raw: text.slice(0, 300) };
+  }
+  if (!response.ok) {
+    const parsed = body as ErrorBody;
+    const code = parsed.error?.code ?? null;
+    throw new MetaError(
+      parsed.error?.error_user_msg || parsed.error?.message || "Meta rejected the request",
+      {
+        code,
+        title: parsed.error?.error_user_title || parsed.error?.type || "Meta API error",
+        retryable: retryableCode(code),
+        httpStatus: response.status,
+      }
+    );
+  }
+  return body as T;
+}
+
+export async function testConnection(config: MetaConfig): Promise<ConnectionInfo> {
+  if (config.mode === "mock") {
+    await sleep(350);
+    return {
+      ok: true,
+      mode: "mock",
+      wabaName: "WabaFlow Demo Business",
+      wabaId: config.wabaId || "102290129340398",
+      phone: "+91 98765 43210",
+      phoneNumberId: config.phoneNumberId || "106540352242922",
+      verifiedName: "WabaFlow Demo",
+      quality: "GREEN",
+      tier: "1,000 / 24h",
+      status: "CONNECTED",
+    };
+  }
+  const waba = await graphRequest<{ id: string; name?: string }>(
+    config,
+    encodeURIComponent(config.wabaId) + "?fields=id,name,account_review_status,currency"
+  );
+  const phone = await graphRequest<{
+    id: string;
+    display_phone_number?: string;
+    verified_name?: string;
+    quality_rating?: string;
+    status?: string;
+  }>(
+    config,
+    encodeURIComponent(config.phoneNumberId) +
+      "?fields=id,display_phone_number,verified_name,quality_rating,status"
+  );
+  return {
+    ok: true,
+    mode: "live",
+    wabaName: waba.name || "WhatsApp Business Account",
+    wabaId: waba.id,
+    phone: phone.display_phone_number || "",
+    phoneNumberId: phone.id,
+    verifiedName: phone.verified_name || "",
+    quality: phone.quality_rating || "UNKNOWN",
+    tier: "See WhatsApp Manager",
+    status: phone.status || "CONNECTED",
+  };
+}
+
+export async function createMetaTemplate(
+  config: MetaConfig,
+  payload: unknown
+): Promise<{ id: string; status: string }> {
+  if (config.mode === "mock") {
+    await sleep(900);
+    return { id: "mock_" + randomUUID().slice(0, 12), status: "PENDING" };
+  }
+  return graphRequest<{ id: string; status: string }>(
+    config,
+    encodeURIComponent(config.wabaId) + "/message_templates",
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export async function sendTemplateMessage(
+  config: MetaConfig,
+  args: {
+    to: string;
+    templateName: string;
+    language: string;
+    components: unknown[];
+  }
+): Promise<{ wamid: string; status: "SENT" | "DELIVERED" | "READ" }> {
+  if (config.mode === "mock") {
+    await sleep(25 + Math.floor(Math.random() * 45));
+    const roll = Math.random();
+    if (roll < 0.035) {
+      throw new MetaError("Recipient is not on WhatsApp", {
+        code: 131026,
+        title: "Message undeliverable",
+        retryable: false,
+        httpStatus: 400,
+      });
+    }
+    if (roll < 0.06) {
+      throw new MetaError("Per-user marketing template limit reached", {
+        code: 131049,
+        title: "Marketing frequency cap",
+        retryable: false,
+        httpStatus: 400,
+      });
+    }
+    const statusRoll = Math.random();
+    const status: "SENT" | "DELIVERED" | "READ" =
+      statusRoll < 0.4 ? "READ" : statusRoll < 0.82 ? "DELIVERED" : "SENT";
+    return {
+      wamid: "wamid.mock." + randomUUID().replace(/-/g, ""),
+      status,
+    };
+  }
+  const response = await graphRequest<{ messages?: Array<{ id: string }> }>(
+    config,
+    encodeURIComponent(config.phoneNumberId) + "/messages",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: args.to,
+        type: "template",
+        template: {
+          name: args.templateName,
+          language: { code: args.language },
+          components: args.components,
+        },
+      }),
+    }
+  );
+  const wamid = response.messages?.[0]?.id;
+  if (!wamid) {
+    throw new MetaError("Meta accepted the request but returned no message id", {
+      title: "Unexpected response",
+      retryable: false,
+      httpStatus: 502,
+    });
+  }
+  return { wamid, status: "SENT" };
+}
+
+export async function uploadTemplateSample(
+  config: MetaConfig,
+  bytes: Buffer,
+  mime: string,
+  filename: string
+): Promise<string> {
+  if (config.mode === "mock") {
+    await sleep(250);
+    return "mock-handle-" + randomUUID().slice(0, 10);
+  }
+  if (!config.appId) {
+    throw new MetaError("App ID is required to upload a media header sample.", {
+      title: "App ID missing",
+      httpStatus: 400,
+    });
+  }
+  const query =
+    "?file_name=" +
+    encodeURIComponent(filename) +
+    "&file_length=" +
+    bytes.length +
+    "&file_type=" +
+    encodeURIComponent(mime);
+  const session = await graphRequest<{ id: string }>(
+    config,
+    encodeURIComponent(config.appId) + "/uploads" + query,
+    { method: "POST" }
+  );
+  const response = await fetch(
+    "https://graph.facebook.com/" + config.graphVersion + "/" + session.id,
+    {
+      method: "POST",
+      headers: {
+        Authorization: "OAuth " + config.accessToken,
+        "Content-Type": mime,
+        file_offset: "0",
+      },
+      body: new Uint8Array(bytes),
+      signal: AbortSignal.timeout(60000),
+    }
+  );
+  const text = await response.text();
+  let body: { h?: string; error?: { message?: string } } = {};
+  try {
+    body = text ? JSON.parse(text) : {};
+  } catch {
+    body = {};
+  }
+  if (!response.ok || !body.h) {
+    throw new MetaError(body.error?.message || "Sample upload failed", {
+      title: "Media upload failed",
+      httpStatus: response.status,
+      retryable: response.status >= 500,
+    });
+  }
+  return body.h;
+}
+
+export async function downloadPublicMedia(
+  url: string
+): Promise<{ bytes: Buffer; mime: string; filename: string }> {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new MetaError("Header media URL is invalid.", { httpStatus: 400 });
+  }
+  if (parsed.protocol !== "https:") {
+    throw new MetaError("Header media URL must use HTTPS.", { httpStatus: 400 });
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "0.0.0.0" ||
+    host.endsWith(".local") ||
+    /^10\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+  ) {
+    throw new MetaError("Header media URL must be publicly reachable.", { httpStatus: 400 });
+  }
+  const response = await fetch(parsed, { signal: AbortSignal.timeout(30000) });
+  if (!response.ok) {
+    throw new MetaError("Could not download header media (" + response.status + ").", {
+      httpStatus: 400,
+    });
+  }
+  const length = Number(response.headers.get("content-length") || 0);
+  if (length > 20 * 1024 * 1024) {
+    throw new MetaError("Header media must be smaller than 20 MB in this build.", { httpStatus: 400 });
+  }
+  const array = await response.arrayBuffer();
+  if (array.byteLength > 20 * 1024 * 1024) {
+    throw new MetaError("Header media must be smaller than 20 MB in this build.", { httpStatus: 400 });
+  }
+  const mime = (response.headers.get("content-type") || "application/octet-stream").split(";")[0];
+  const filename = parsed.pathname.split("/").filter(Boolean).pop() || "header-sample";
+  return { bytes: Buffer.from(array), mime, filename };
+}
+
+export async function fetchMetaTemplates(
+  config: MetaConfig
+): Promise<Array<{ id: string; name: string; status: string; category?: string; language?: string; rejected_reason?: string }>> {
+  if (config.mode === "mock") return [];
+  const response = await graphRequest<{
+    data?: Array<{
+      id: string;
+      name: string;
+      status: string;
+      category?: string;
+      language?: string;
+      rejected_reason?: string;
+    }>;
+  }>(
+    config,
+    encodeURIComponent(config.wabaId) +
+      "/message_templates?fields=id,name,status,category,language,rejected_reason&limit=200"
+  );
+  return response.data || [];
+}
