@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 import { randomUUID } from "node:crypto";
+import { APP_DEMO_EMAIL } from "./brand";
 import { hashPassword } from "./password";
 
 interface SeedTemplate {
@@ -42,9 +43,9 @@ const TEMPLATES: SeedTemplate[] = [
     status: "APPROVED",
     headerType: "NONE",
     body: "Hi {{1}}, your order {{2}} has been shipped and will arrive by {{3}}. You can track it from your account.",
-    footer: "WabaFlow Commerce",
+    footer: "ap_flow Commerce",
     buttons: [{ type: "URL", text: "Track order", url: "https://example.com/track" }],
-    samples: { "1": "Meera", "2": "WF-20418", "3": "30 Nov" },
+    samples: { "1": "Meera", "2": "AP-20418", "3": "30 Nov" },
     quality: "GREEN",
     submittedDaysAgo: 20,
   },
@@ -55,7 +56,7 @@ const TEMPLATES: SeedTemplate[] = [
     headerType: "TEXT",
     headerText: "Your appointment is coming up",
     body: "Reminder: your appointment with {{1}} is on {{2}} at {{3}}. Reply RESCHEDULE if you need a new time.",
-    footer: "WabaFlow Care",
+    footer: "ap_flow Care",
     buttons: [{ type: "QUICK_REPLY", text: "Confirm" }],
     samples: { "1": "Dr. Rao", "2": "2 Dec", "3": "4:30 PM" },
     quality: "YELLOW",
@@ -188,7 +189,7 @@ async function insertCampaign(
     const params: Record<string, string> = {};
     for (let variable = 1; variable <= variableCount; variable += 1) {
       if (variable === 1) params[String(variable)] = NAMES[index % NAMES.length];
-      else if (variable === 2) params[String(variable)] = "WF-" + String(20400 + index);
+      else if (variable === 2) params[String(variable)] = "AP-" + String(20400 + index);
       else params[String(variable)] = "2 Dec";
     }
     const status = statuses[index];
@@ -217,9 +218,21 @@ export async function seedDatabase(pool: Pool): Promise<void> {
   try {
     await lock.query("SELECT pg_advisory_lock($1)", [746352]);
     const existing = await pool.query("SELECT count(*)::int AS count FROM users");
-    if (existing.rows[0].count > 0) return;
+    if (existing.rows[0].count > 0) {
+      await pool.query(
+        "UPDATE users SET email = $1 WHERE lower(email) = 'admin@wabaflow.app' AND NOT EXISTS (SELECT 1 FROM users WHERE lower(email) = $1)",
+        [APP_DEMO_EMAIL]
+      );
+      await pool.query(
+        "UPDATE templates SET footer_text = replace(footer_text, 'WabaFlow', 'ap_flow'), updated_at = now() WHERE footer_text IN ('WabaFlow Commerce', 'WabaFlow Care')"
+      );
+      await pool.query(
+        "UPDATE templates SET samples = replace(samples::text, '\"WF-', '\"AP-')::jsonb, updated_at = now() WHERE samples::text LIKE '%\"WF-%'"
+      );
+      return;
+    }
 
-    const email = process.env.ADMIN_EMAIL || "admin@wabaflow.app";
+    const email = process.env.ADMIN_EMAIL || APP_DEMO_EMAIL;
     const password = process.env.ADMIN_PASSWORD || "admin123";
     await pool.query(
       "INSERT INTO users (id, email, name, password_hash, role) VALUES ($1,$2,$3,$4,$5)",

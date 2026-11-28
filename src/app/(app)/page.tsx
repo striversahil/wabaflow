@@ -7,6 +7,7 @@ import {
   CircleDollarSign,
   Clock3,
   FileSpreadsheet,
+  Inbox,
   LayoutTemplate,
   MessageCircle,
   Plus,
@@ -98,7 +99,7 @@ export default async function OverviewPage() {
               <h2 className="text-[14px] font-semibold text-slate-900">Message activity</h2>
               <p className="mt-0.5 text-[11.5px] text-slate-400">Successful deliveries and failures over the last 7 days</p>
             </div>
-            <div className="flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">
+            <div className="flex items-center gap-1.5 rounded-full bg-[var(--brand-soft)] px-2.5 py-1 text-[10px] font-semibold text-[#596b13]">
               <span className="live-dot" /> This week
             </div>
           </div>
@@ -115,8 +116,8 @@ export default async function OverviewPage() {
                       className={
                         "w-full max-w-[38px] rounded-t-[7px] transition-all " +
                         (today
-                          ? "bg-gradient-to-t from-emerald-500 to-emerald-300"
-                          : "bg-gradient-to-t from-slate-200 to-slate-100 hover:from-emerald-200 hover:to-emerald-100")
+                          ? "bg-gradient-to-t from-[#b6e83b] to-[#d9ff57]"
+                          : "bg-gradient-to-t from-slate-200 to-slate-100 hover:from-[#d9ff57]/70 hover:to-[#f4ffd6]")
                       }
                       style={{ height: height + "px" }}
                     />
@@ -257,6 +258,7 @@ export default async function OverviewPage() {
             </div>
             <div className="divide-y divide-slate-100">
               {[
+                { href: "/inbox", icon: Inbox, title: "Open the inbox", note: "Reply, take over, or send a template" },
                 { href: "/campaigns/new", icon: Zap, title: "Launch a campaign", note: "Pick a template, upload numbers, send" },
                 { href: "/templates/new", icon: LayoutTemplate, title: "Create a template", note: "Build once, reuse for every campaign" },
                 { href: "/audience", icon: Users, title: "Review opt-outs", note: "Keep your audience clean and compliant" },
@@ -275,15 +277,15 @@ export default async function OverviewPage() {
             </div>
           </section>
 
-          <section className="rounded-2xl border border-emerald-200/70 bg-gradient-to-br from-emerald-50 to-white p-5">
-            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-emerald-700">
+          <section className="rounded-2xl border border-[#d9ff57]/60 bg-gradient-to-br from-[var(--brand-soft)] to-white p-5">
+            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#596b13]">
               <FileSpreadsheet size={13} /> Import tip
             </div>
             <p className="mt-2 text-[12.5px] font-medium text-slate-800">One column per variable. One row per person.</p>
             <p className="mt-1.5 text-[11.5px] leading-relaxed text-slate-500">
-              WabaFlow maps your sheet automatically, normalises numbers and removes duplicates before anything is sent.
+              ap_flow maps your sheet automatically, normalises numbers and removes duplicates before anything is sent.
             </p>
-            <Link href="/api/sample-excel" className="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800">
+            <Link href="/api/sample-excel" className="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold text-[#596b13] hover:text-[#3f4b0d]">
               Download sample Excel <ArrowUpRight size={12} />
             </Link>
           </section>

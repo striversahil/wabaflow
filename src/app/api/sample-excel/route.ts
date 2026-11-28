@@ -15,7 +15,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     if (template) variables = extractVariables(template.body_text);
   }
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "WabaFlow";
+  workbook.creator = "ap_flow";
   const sheet = workbook.addWorksheet("Recipients");
   const columns: Array<{ header: string; key: string; width: number }> = [
     { header: "phone", key: "phone", width: 22 },
@@ -61,7 +61,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": 'attachment; filename="wabaflow-sample.xlsx"',
+      "Content-Disposition": 'attachment; filename="ap-flow-sample.xlsx"',
     },
   });
 }

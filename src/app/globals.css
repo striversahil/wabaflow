@@ -1,15 +1,16 @@
 @import "tailwindcss";
 
 :root {
-  --canvas: #f5f6f8;
+  --canvas: #f7f7f2;
   --surface: #ffffff;
-  --ink: #0f172a;
-  --muted: #64748b;
-  --line: #e6e9ef;
-  --sidebar: #0b1220;
-  --brand: #10b981;
-  --brand-dark: #059669;
-  --brand-soft: #ecfdf5;
+  --ink: #141412;
+  --muted: #707069;
+  --line: #e7e7df;
+  --sidebar: #121210;
+  --brand: #d9ff57;
+  --brand-dark: #b6e83b;
+  --brand-soft: #f4ffd6;
+  --radius: 18px;
 }
 
 * {
@@ -43,15 +44,15 @@ textarea {
 }
 
 ::selection {
-  background: #bbf7d0;
-  color: #064e3b;
+  background: var(--brand);
+  color: #141412;
 }
 
 .app-card {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 18px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 24px -20px rgba(15, 23, 42, 0.25);
+  border-radius: var(--radius);
+  box-shadow: 0 1px 2px rgba(20, 20, 18, 0.025), 0 18px 45px -38px rgba(20, 20, 18, 0.4);
 }
 
 .btn {
@@ -82,41 +83,41 @@ textarea {
 
 .btn-primary {
   background: var(--brand);
-  color: #052e1b;
-  box-shadow: 0 6px 16px -8px rgba(16, 185, 129, 0.75);
+  color: #141412;
+  box-shadow: 0 8px 20px -14px rgba(182, 232, 59, 0.9);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #34d399;
+  background: #e7ff91;
 }
 
 .btn-dark {
-  background: #0b1220;
+  background: #141412;
   color: #ffffff;
 }
 
 .btn-dark:hover:not(:disabled) {
-  background: #172036;
+  background: #2a2a24;
 }
 
 .btn-ghost {
   background: #ffffff;
   border-color: var(--line);
-  color: #334155;
+  color: #3d3d37;
 }
 
 .btn-ghost:hover:not(:disabled) {
-  background: #f8fafc;
-  border-color: #cbd5e1;
+  background: #f7f7f2;
+  border-color: #d5d5ca;
 }
 
 .btn-soft {
   background: var(--brand-soft);
-  color: #047857;
+  color: #4b5d12;
 }
 
 .btn-soft:hover:not(:disabled) {
-  background: #d1fae5;
+  background: #eaffa0;
 }
 
 .btn-danger {
@@ -140,10 +141,10 @@ textarea {
 .select,
 .textarea {
   width: 100%;
-  border: 1px solid #dfe4ec;
+  border: 1px solid #e1e1d8;
   border-radius: 11px;
   background: #ffffff;
-  color: #0f172a;
+  color: var(--ink);
   font-size: 13.5px;
   outline: none;
   transition: border-color 150ms ease, box-shadow 150ms ease;
@@ -163,27 +164,27 @@ textarea {
 
 .input::placeholder,
 .textarea::placeholder {
-  color: #94a3b8;
+  color: #9a9a91;
 }
 
 .input:focus,
 .select:focus,
 .textarea:focus {
-  border-color: #34d399;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12);
+  border-color: #b6e83b;
+  box-shadow: 0 0 0 3px rgba(217, 255, 87, 0.24);
 }
 
 .label {
   display: block;
   font-size: 12px;
   font-weight: 650;
-  color: #334155;
+  color: #3d3d37;
   margin-bottom: 6px;
 }
 
 .hint {
   font-size: 11.5px;
-  color: #94a3b8;
+  color: var(--muted);
   line-height: 1.5;
 }
 
@@ -202,18 +203,18 @@ textarea {
   font-size: 11px;
   letter-spacing: 0.045em;
   text-transform: uppercase;
-  color: #94a3b8;
+  color: var(--muted);
   font-weight: 650;
   padding: 12px 16px;
-  border-bottom: 1px solid #eef1f5;
-  background: #fbfcfd;
+  border-bottom: 1px solid var(--line);
+  background: #fbfbf7;
   white-space: nowrap;
 }
 
 .data-table td {
   padding: 13px 16px;
-  border-bottom: 1px solid #f1f4f7;
-  color: #334155;
+  border-bottom: 1px solid #f1f1e9;
+  color: #3d3d37;
   vertical-align: middle;
 }
 
@@ -222,7 +223,7 @@ textarea {
 }
 
 .data-table tbody tr:hover {
-  background: #fbfcfd;
+  background: #fbfbf7;
 }
 
 .nav-link {
@@ -231,26 +232,27 @@ textarea {
   gap: 11px;
   height: 42px;
   padding: 0 12px;
-  border-radius: 10px;
-  color: #8ea0b8;
-  font-size: 13.5px;
-  font-weight: 500;
+  border-radius: 11px;
+  color: #9b9b91;
+  font-size: 13px;
+  font-weight: 520;
   transition: background 140ms ease, color 140ms ease;
 }
 
 .nav-link:hover {
-  color: #f1f5f9;
+  color: #f7f7f2;
   background: rgba(255, 255, 255, 0.06);
 }
 
 .nav-link-active {
-  color: #ffffff;
-  background: rgba(16, 185, 129, 0.13);
-  box-shadow: inset 2px 0 0 #10b981;
+  color: #141412;
+  background: var(--brand);
+  box-shadow: 0 8px 22px -16px rgba(217, 255, 87, 0.9);
 }
 
 .nav-link-active:hover {
-  background: rgba(16, 185, 129, 0.17);
+  color: #141412;
+  background: #e7ff91;
 }
 
 .live-dot {
@@ -300,15 +302,78 @@ textarea {
 }
 
 .sidebar-grid {
-  background-image: radial-gradient(rgba(148, 163, 184, 0.12) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
   background-size: 18px 18px;
 }
 
 .gradient-text {
-  background: linear-gradient(100deg, #34d399, #6ee7b7 45%, #a7f3d0);
+  background: linear-gradient(100deg, #f4ffd6, #d9ff57 55%, #b6e83b);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+.brand-word {
+  letter-spacing: -0.055em;
+}
+
+.chat-canvas {
+  background-color: #f3f2ec;
+  background-image: radial-gradient(rgba(20, 20, 18, 0.055) 0.7px, transparent 0.7px);
+  background-size: 16px 16px;
+}
+
+.inbox-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #c9c9bd transparent;
+}
+
+.inbox-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.inbox-scroll::-webkit-scrollbar-thumb {
+  background: #c9c9bd;
+  border-radius: 999px;
+}
+
+.message-in {
+  border-radius: 4px 16px 16px 16px;
+  background: #ffffff;
+  border: 1px solid #e7e7df;
+  box-shadow: 0 1px 1px rgba(20, 20, 18, 0.04);
+}
+
+.message-out {
+  border-radius: 16px 4px 16px 16px;
+  background: #141412;
+  color: #ffffff;
+  box-shadow: 0 8px 22px -20px rgba(20, 20, 18, 0.7);
+}
+
+.typing-dot {
+  animation: typingBounce 1.2s infinite ease-in-out;
+}
+
+.typing-dot:nth-child(2) {
+  animation-delay: 0.14s;
+}
+
+.typing-dot:nth-child(3) {
+  animation-delay: 0.28s;
+}
+
+@keyframes typingBounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+  30% { transform: translateY(-3px); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-up,
+  .live-dot,
+  .typing-dot {
+    animation: none;
+  }
 }
 
 .stat-spark {
@@ -321,11 +386,11 @@ textarea {
 .stat-spark span {
   width: 5px;
   border-radius: 3px 3px 1px 1px;
-  background: #d1fae5;
+  background: #ececdf;
 }
 
 .stat-spark span:last-child {
-  background: #10b981;
+  background: var(--brand);
 }
 
 .scroll-thin::-webkit-scrollbar {

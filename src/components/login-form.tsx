@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ArrowRight, Eye, EyeOff, KeyRound, Loader2, Mail } from "lucide-react";
+import { APP_DEMO_EMAIL } from "@/lib/brand";
 
 export function LoginForm() {
   const [email, setEmail] = useState("");
@@ -36,8 +37,9 @@ export function LoginForm() {
   return (
     <div className="app-card p-6 sm:p-7">
       <div className="mb-6">
-        <h2 className="text-[22px] font-semibold tracking-[-0.03em] text-slate-900">Welcome back</h2>
-        <p className="mt-1 text-[12.5px] text-slate-500">Sign in to manage templates and campaigns.</p>
+        <p className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-[#6b7f1a]">Workspace sign in</p>
+        <h2 className="mt-2 text-[26px] font-semibold tracking-[-0.045em] text-[var(--ink)]">Welcome back</h2>
+        <p className="mt-1 text-[12px] text-[var(--muted)]">Templates, campaigns and conversations in one place.</p>
       </div>
 
       <form onSubmit={submit} className="space-y-4">
@@ -98,16 +100,16 @@ export function LoginForm() {
         </button>
       </form>
 
-      <div className="mt-5 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-3.5">
+      <div className="mt-5 rounded-xl border border-[#d9ff57]/50 bg-[var(--brand-soft)] p-3.5">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-slate-500">Demo workspace</p>
-            <p className="mt-1 text-[11px] text-slate-500">admin@wabaflow.app · admin123</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#596b13]">Demo workspace</p>
+            <p className="mt-1 text-[11px] text-[var(--ink)]">{APP_DEMO_EMAIL} · admin123</p>
           </div>
           <button
             type="button"
             onClick={() => {
-              setEmail("admin@wabaflow.app");
+              setEmail(APP_DEMO_EMAIL);
               setPassword("admin123");
               setError("");
             }}

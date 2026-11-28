@@ -14,17 +14,25 @@ type ErrorBody = {
 
 export class MetaError extends Error {
   code: number | null;
+  subcode: number | null;
   title: string;
   retryable: boolean;
   httpStatus: number;
 
   constructor(
     message: string,
-    options: { code?: number | null; title?: string; retryable?: boolean; httpStatus?: number } = {}
+    options: {
+      code?: number | null;
+      subcode?: number | null;
+      title?: string;
+      retryable?: boolean;
+      httpStatus?: number;
+    } = {}
   ) {
     super(message);
     this.name = "MetaError";
     this.code = options.code ?? null;
+    this.subcode = options.subcode ?? null;
     this.title = options.title ?? "Meta API error";
     this.retryable = options.retryable ?? false;
     this.httpStatus = options.httpStatus ?? 500;
@@ -90,11 +98,27 @@ async function graphRequest<T>(
   if (!response.ok) {
     const parsed = body as ErrorBody;
     const code = parsed.error?.code ?? null;
+    const subcode = parsed.error?.error_subcode ?? null;
+    const rawMessage = parsed.error?.message || "Meta rejected the request";
+    const expired =
+      code === 190 &&
+      (subcode === 463 || subcode === 467 || /expired|session has expired/i.test(rawMessage));
+    const invalidToken = code === 190 && !expired;
     throw new MetaError(
-      parsed.error?.error_user_msg || parsed.error?.message || "Meta rejected the request",
+      expired
+        ? "WhatsApp access token expired. Add a fresh permanent system-user token in Settings."
+        : invalidToken
+          ? "WhatsApp access token is invalid or expired. Add a fresh permanent system-user token in Settings."
+          : parsed.error?.error_user_msg || rawMessage,
       {
         code,
-        title: parsed.error?.error_user_title || parsed.error?.type || "Meta API error",
+        subcode,
+        title:
+          expired
+            ? "Access token expired"
+            : invalidToken
+              ? "Access token rejected"
+              : parsed.error?.error_user_title || parsed.error?.type || "Meta API error",
         retryable: retryableCode(code),
         httpStatus: response.status,
       }
@@ -109,11 +133,11 @@ export async function testConnection(config: MetaConfig): Promise<ConnectionInfo
     return {
       ok: true,
       mode: "mock",
-      wabaName: "WabaFlow Demo Business",
+      wabaName: "ap_flow Demo Business",
       wabaId: config.wabaId || "102290129340398",
       phone: "+91 98765 43210",
       phoneNumberId: config.phoneNumberId || "106540352242922",
-      verifiedName: "WabaFlow Demo",
+      verifiedName: "ap_flow Demo",
       quality: "GREEN",
       tier: "1,000 / 24h",
       status: "CONNECTED",
@@ -214,6 +238,42 @@ export async function sendTemplateMessage(
           language: { code: args.language },
           components: args.components,
         },
+      }),
+    }
+  );
+  const wamid = response.messages?.[0]?.id;
+  if (!wamid) {
+    throw new MetaError("Meta accepted the request but returned no message id", {
+      title: "Unexpected response",
+      retryable: false,
+      httpStatus: 502,
+    });
+  }
+  return { wamid, status: "SENT" };
+}
+
+export async function sendTextMessage(
+  config: MetaConfig,
+  args: { to: string; body: string }
+): Promise<{ wamid: string; status: "SENT" | "DELIVERED" | "READ" }> {
+  if (config.mode === "mock") {
+    await sleep(20 + Math.floor(Math.random() * 35));
+    const statusRoll = Math.random();
+    const status: "SENT" | "DELIVERED" | "READ" =
+      statusRoll < 0.3 ? "READ" : statusRoll < 0.78 ? "DELIVERED" : "SENT";
+    return { wamid: "wamid.mock." + randomUUID().replace(/-/g, ""), status };
+  }
+  const response = await graphRequest<{ messages?: Array<{ id: string }> }>(
+    config,
+    encodeURIComponent(config.phoneNumberId) + "/messages",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: args.to,
+        type: "text",
+        text: { preview_url: true, body: args.body },
       }),
     }
   );

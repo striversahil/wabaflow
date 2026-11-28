@@ -32,7 +32,7 @@ function defaults(): StoredMeta {
     phoneNumberId: process.env.META_PHONE_NUMBER_ID || "",
     appId: process.env.META_APP_ID || "",
     graphVersion: process.env.META_GRAPH_VERSION || "v27.0",
-    verifyToken: process.env.META_VERIFY_TOKEN || "wabaflow-verify",
+    verifyToken: process.env.META_VERIFY_TOKEN || "ap-flow-verify",
     accessTokenEnc: process.env.META_ACCESS_TOKEN ? encryptSecret(process.env.META_ACCESS_TOKEN) : null,
     appSecretEnc: process.env.META_APP_SECRET ? encryptSecret(process.env.META_APP_SECRET) : null,
   };
@@ -53,7 +53,7 @@ export async function getMetaSettings(): Promise<MetaConfig> {
     phoneNumberId: stored.phoneNumberId,
     appId: stored.appId,
     graphVersion: stored.graphVersion || "v27.0",
-    verifyToken: stored.verifyToken || "wabaflow-verify",
+    verifyToken: stored.verifyToken || "ap-flow-verify",
     accessToken: decryptSecret(stored.accessTokenEnc),
     appSecret: decryptSecret(stored.appSecretEnc),
   };

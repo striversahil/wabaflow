@@ -5,6 +5,8 @@ import { getMetaSettings } from "@/lib/settings";
 import { applyWebhookStatus } from "@/lib/campaigns";
 import { applyTemplateWebhook } from "@/lib/templates";
 import { normalizePhone } from "@/lib/phone";
+import { applyMessageStatus, recordInboundMessage } from "@/lib/inbox";
+import { describeInboundMessage } from "@/lib/inbox-utils";
 
 export async function GET(request: Request): Promise<NextResponse> {
   const url = new URL(request.url);
@@ -58,25 +60,54 @@ export async function POST(request: Request): Promise<NextResponse> {
           const errors = Array.isArray(status.errors) ? status.errors : [];
           const first = (errors[0] || {}) as Record<string, unknown>;
           if (status.id && status.status) {
-            await applyWebhookStatus(
-              String(status.id),
-              String(status.status),
-              first.code ? String(first.code) : null,
-              first.title ? String(first.title) : first.message ? String(first.message) : null
-            );
+            const code = first.code ? String(first.code) : null;
+            const error = first.title ? String(first.title) : first.message ? String(first.message) : null;
+            try {
+              await applyWebhookStatus(String(status.id), String(status.status), code, error);
+              await applyMessageStatus(String(status.id), String(status.status), code, error);
+            } catch {
+              // A single malformed status must not make Meta retry the whole batch.
+            }
+          }
+        }
+
+        const contacts = Array.isArray(value.contacts) ? value.contacts : [];
+        const contactNames = new Map<string, string>();
+        for (const contact of contacts as Array<Record<string, unknown>>) {
+          const waId = contact.wa_id ? String(contact.wa_id) : "";
+          const profile = (contact.profile || {}) as Record<string, unknown>;
+          if (waId && typeof profile.name === "string" && profile.name.trim()) {
+            contactNames.set(waId, profile.name.trim());
           }
         }
         const messages = Array.isArray(value.messages) ? value.messages : [];
         for (const message of messages as Array<Record<string, unknown>>) {
-          const text = (message.text as { body?: string } | undefined)?.body || "";
-          if (/^(stop|unsubscribe|opt.?out)$/i.test(text.trim()) && message.from) {
-            const phone = normalizePhone(String(message.from));
-            if (phone) {
-              await q(
-                "INSERT INTO suppressions (id, phone, reason, source) VALUES ($1,$2,'Customer replied STOP','webhook') ON CONFLICT (phone) DO NOTHING",
-                [randomUUID(), phone]
-              );
-            }
+          const phone = message.from ? normalizePhone(String(message.from)) : null;
+          if (!phone) continue;
+          const profileName = contactNames.get(String(message.from)) || null;
+          const content = describeInboundMessage(message);
+          const timestamp = Number(message.timestamp) * 1000;
+          try {
+            await recordInboundMessage({
+              phone,
+              profileName,
+              wamid: String(message.id || "wamid.inbound." + randomUUID()),
+              type: content.type,
+              body: content.body,
+              mediaId: content.mediaId,
+              mediaMime: content.mediaMime,
+              timestamp: Number.isFinite(timestamp) && timestamp > 0 ? new Date(timestamp) : new Date(),
+              raw: message,
+            });
+          } catch {
+            // Keep the webhook 200 so Meta does not replay the entire batch.
+          }
+          const text = content.type === "TEXT" ? content.body : "";
+          if (/^(stop|unsubscribe|opt.?out)$/i.test(text.trim())) {
+            await q(
+              "INSERT INTO suppressions (id, phone, reason, source) VALUES ($1,$2,'Customer replied STOP','webhook') ON CONFLICT (phone) DO NOTHING",
+              [randomUUID(), phone]
+            );
           }
         }
       }

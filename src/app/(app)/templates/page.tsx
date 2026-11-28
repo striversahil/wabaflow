@@ -47,17 +47,17 @@ export default async function TemplatesPage({
               href={tab === "ALL" ? "/templates" : "/templates?status=" + tab}
               className={cn(
                 "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[11.5px] font-medium transition",
-                active ? "bg-slate-900 text-white" : "bg-white text-slate-500 ring-1 ring-slate-200 hover:text-slate-800"
+                active ? "bg-[var(--ink)] text-white" : "bg-white text-[var(--muted)] ring-1 ring-[var(--line)] hover:text-[var(--ink)]"
               )}
             >
               {label}
-              <span className={cn("rounded px-1 text-[9.5px] tabular-nums", active ? "bg-white/15 text-white/80" : "bg-slate-100 text-slate-400")}>
+              <span className={cn("rounded px-1 text-[9.5px] tabular-nums", active ? "bg-white/15 text-white/80" : "bg-[#f1f1e9] text-[var(--muted)]")}>
                 {counts[tab] || 0}
               </span>
             </Link>
           );
         })}
-        <div className="ml-auto hidden text-[10.5px] text-slate-400 sm:block">
+        <div className="ml-auto hidden text-[10.5px] text-[var(--muted)] sm:block">
           {counts.ALL || 0} total · {counts.APPROVED || 0} approved
         </div>
       </div>
@@ -87,9 +87,9 @@ export default async function TemplatesPage({
           { title: "Sample values", text: "Give every variable a realistic example. Meta reviews the rendered message." },
           { title: "Honest category", text: "Promotions belong in Marketing. Miscategorised templates get rejected." },
         ].map((tip) => (
-          <div key={tip.title} className="rounded-xl border border-slate-200/80 bg-white/60 px-4 py-3.5">
-            <p className="text-[11.5px] font-semibold text-slate-700">{tip.title}</p>
-            <p className="mt-1 text-[10.5px] leading-relaxed text-slate-400">{tip.text}</p>
+          <div key={tip.title} className="rounded-xl border border-[var(--line)] bg-white/70 px-4 py-3.5">
+            <p className="text-[11.5px] font-semibold text-[var(--ink)]">{tip.title}</p>
+            <p className="mt-1 text-[10.5px] leading-relaxed text-[var(--muted)]">{tip.text}</p>
           </div>
         ))}
       </div>

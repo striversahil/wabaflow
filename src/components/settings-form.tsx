@@ -166,7 +166,7 @@ export function SettingsForm({ initial }: { initial: PublicSettings }) {
       <PageHeader
         eyebrow="Workspace"
         title="Settings"
-        description="Connect your official WhatsApp Cloud API account, then choose how WabaFlow sends."
+        description="Connect your official WhatsApp Cloud API account, then choose how ap_flow sends."
         actions={
           <button type="button" onClick={save} disabled={saving} className="btn btn-primary">
             {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}

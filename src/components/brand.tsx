@@ -1,21 +1,32 @@
 import { cn } from "./ui";
 
-export function Brand({ light = false, compact = false }: { light?: boolean; compact?: boolean }) {
+export function Brand({
+  light = false,
+  compact = false,
+  className,
+}: {
+  light?: boolean;
+  compact?: boolean;
+  className?: string;
+}) {
   return (
-    <div className="flex items-center gap-2.5">
-      <div className="relative grid h-9 w-9 place-items-center overflow-hidden rounded-[11px] bg-gradient-to-br from-emerald-400 to-emerald-600 shadow-[0_8px_18px_-10px_rgba(16,185,129,0.9)]">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M5.5 5.5 9 18l3-8 3 8 3.5-12.5" stroke="#052e1b" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
+    <div className={cn("flex items-center gap-2.5", className)}>
+      <div className="relative grid h-9 w-9 place-items-center overflow-hidden rounded-[12px] bg-[var(--brand)] shadow-[0_8px_20px_-12px_rgba(180,235,70,0.9)]">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M5 6.2h9.2a3.8 3.8 0 0 1 3.8 3.8v1.4a3.8 3.8 0 0 1-3.8 3.8H9.3L5.6 18v-3.1A3.8 3.8 0 0 1 5 12.8V6.2Z"
+            fill="#141412"
+          />
+          <path d="M15.6 9.1h1.9a2.5 2.5 0 0 1 0 5h-2.1" stroke="#D9FF57" strokeWidth="1.7" strokeLinecap="round" />
         </svg>
-        <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-emerald-300/50 blur-[2px]" />
       </div>
       {!compact ? (
         <div className="leading-none">
-          <p className={cn("text-[16px] font-semibold tracking-[-0.02em]", light ? "text-white" : "text-slate-900")}>
-            Waba<span className="text-emerald-500">Flow</span>
+          <p className={cn("text-[17px] font-semibold tracking-[-0.045em]", light ? "text-white" : "text-[var(--ink)]")}>
+            ap<span className="text-[var(--brand)]">_</span>flow
           </p>
-          <p className={cn("mt-1 text-[9px] font-medium uppercase tracking-[0.14em]", light ? "text-slate-400" : "text-slate-400")}>
-            WhatsApp campaigns
+          <p className={cn("mt-1.5 text-[8.5px] font-semibold uppercase tracking-[0.19em]", light ? "text-slate-500" : "text-[var(--muted)]")}>
+            WhatsApp operations
           </p>
         </div>
       ) : null}

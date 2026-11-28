@@ -155,6 +155,51 @@ export interface CampaignRecipient {
   updated_at: string;
 }
 
+export type ConversationMode = "AUTO" | "HUMAN";
+export type MessageDirection = "INBOUND" | "OUTBOUND";
+export type MessageStatus = "RECEIVED" | "PENDING" | "SENT" | "DELIVERED" | "READ" | "FAILED";
+
+export interface ConversationRecord {
+  id: string;
+  phone: string;
+  name: string | null;
+  profile_name: string | null;
+  mode: ConversationMode;
+  last_message_at: string | null;
+  last_message_preview: string | null;
+  last_message_direction: MessageDirection | null;
+  unread_count: number;
+  last_inbound_at: string | null;
+  service_window_expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+  window_open?: boolean;
+  opted_out?: boolean;
+}
+
+export interface MessageRecord {
+  id: string;
+  conversation_id: string;
+  direction: MessageDirection;
+  type: string;
+  body: string | null;
+  template_id: string | null;
+  wamid: string | null;
+  status: MessageStatus;
+  error_code: string | null;
+  error_message: string | null;
+  media_id: string | null;
+  media_mime: string | null;
+  raw: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InboxCounts {
+  all: number;
+  unread: number;
+}
+
 export interface ConnectionInfo {
   ok: boolean;
   mode: MetaMode;

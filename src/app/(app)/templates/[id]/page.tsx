@@ -24,6 +24,7 @@ import { CategoryBadge, StatusBadge } from "@/components/status";
 import { PageHeader, cn } from "@/components/ui";
 import { TemplatePreview } from "@/components/template-preview";
 import { TemplateActions } from "@/components/template-actions";
+import { TemplateTest } from "@/components/template-test";
 
 export default async function TemplateDetailPage({
   params,
@@ -193,6 +194,8 @@ export default async function TemplateDetailPage({
         </div>
 
         <aside className="space-y-4">
+          <TemplateTest template={template} isMock={isMock} />
+
           <section className="app-card overflow-hidden">
             <div className="border-b border-slate-100 px-4 py-3.5">
               <h2 className="text-[12.5px] font-semibold text-slate-900">Review timeline</h2>

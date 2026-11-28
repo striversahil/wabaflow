@@ -3,7 +3,7 @@ x-app-env: &app-env
   REDIS_URL: redis://redis:6379
   SESSION_SECRET: change-me-in-production-session-secret
   ENCRYPTION_KEY: change-me-in-production-encryption-key
-  ADMIN_EMAIL: admin@wabaflow.app
+  ADMIN_EMAIL: admin@apflow.app
   ADMIN_PASSWORD: admin123
   SEED_DEMO: "true"
   META_MODE: mock

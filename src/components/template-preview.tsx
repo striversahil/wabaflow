@@ -23,7 +23,7 @@ export function TemplatePreview({ template }: { template: PreviewTemplate }) {
         <div className="flex items-center gap-2.5 bg-[#075E54] px-3.5 pb-3 pt-4 text-white">
           <div className="grid h-8 w-8 place-items-center rounded-full bg-white/15 text-[11px] font-bold">WF</div>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[12.5px] font-semibold">WabaFlow</p>
+            <p className="truncate text-[12.5px] font-semibold">ap_flow</p>
             <p className="text-[9.5px] text-white/65">online</p>
           </div>
           <div className="flex gap-1">

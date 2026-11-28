@@ -1,13 +1,14 @@
 import type { Metadata, Viewport } from "next";
+import { APP_DESCRIPTION, APP_NAME } from "@/lib/brand";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "WabaFlow — WhatsApp campaigns",
-  description: "Create approved WhatsApp templates, import audiences and send compliant bulk campaigns.",
+  title: APP_NAME + " — WhatsApp operations",
+  description: APP_DESCRIPTION,
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0b1220",
+  themeColor: "#121210",
   width: "device-width",
   initialScale: 1,
 };

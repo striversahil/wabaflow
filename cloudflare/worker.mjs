@@ -69,7 +69,7 @@ async function handleSync(request, env) {
 async function proxy(request, env) {
   const backend = await getBackend(env);
   if (!backend) {
-    return new Response("WabaFlow backend is not connected yet. Restart the tunnel and try again.", {
+    return new Response("ap_flow backend is not connected yet. Restart the tunnel and try again.", {
       status: 503,
       headers: {
         "content-type": "text/plain; charset=utf-8",

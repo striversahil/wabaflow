@@ -20,10 +20,13 @@ export function PageHeader({
     <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
         {eyebrow ? (
-          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-600">{eyebrow}</p>
+          <p className="mb-2 flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-[#6b7f1a]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[var(--brand)] ring-4 ring-[var(--brand-soft)]" />
+            {eyebrow}
+          </p>
         ) : null}
-        <h1 className="text-[26px] font-semibold tracking-[-0.03em] text-slate-900 sm:text-[30px]">{title}</h1>
-        {description ? <p className="mt-1.5 max-w-2xl text-[13.5px] leading-relaxed text-slate-500">{description}</p> : null}
+        <h1 className="text-[28px] font-semibold leading-[1.05] tracking-[-0.045em] text-[var(--ink)] sm:text-[34px]">{title}</h1>
+        {description ? <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-[var(--muted)]">{description}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
@@ -52,20 +55,20 @@ export function StatCard({
     violet: "bg-violet-50 text-violet-600",
   };
   return (
-    <div className="app-card p-5">
+    <div className="app-card group p-5 transition-transform duration-200 hover:-translate-y-0.5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-slate-400">{label}</p>
-          <p className="mt-2 text-[27px] font-semibold tracking-[-0.035em] text-slate-900">{value}</p>
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">{label}</p>
+          <p className="mt-2.5 text-[29px] font-semibold tracking-[-0.055em] text-[var(--ink)]">{value}</p>
         </div>
         <div className={cn("grid h-9 w-9 place-items-center rounded-[11px]", tones[tone])}>
-          <Icon size={17} strokeWidth={2.1} />
+          <Icon size={16} strokeWidth={2.1} />
         </div>
       </div>
       <div className="mt-3 flex items-end justify-between gap-3">
-        {hint ? <div className="text-[11.5px] leading-snug text-slate-400">{hint}</div> : <div />}
+        {hint ? <div className="text-[11px] leading-snug text-[var(--muted)]">{hint}</div> : <div />}
         {spark ? (
-          <div className="stat-spark">
+          <div className="stat-spark opacity-80 transition group-hover:opacity-100">
             {spark.map((height, index) => (
               <span key={index} style={{ height: Math.max(5, Math.min(30, height)) }} />
             ))}
@@ -89,11 +92,11 @@ export function EmptyState({
 }) {
   return (
     <div className="app-card flex flex-col items-center px-6 py-16 text-center">
-      <div className="grid h-12 w-12 place-items-center rounded-2xl bg-slate-100 text-slate-500">
+      <div className="grid h-12 w-12 place-items-center rounded-2xl bg-[var(--brand-soft)] text-[#596b13]">
         <Icon size={22} strokeWidth={1.8} />
       </div>
-      <h3 className="mt-4 text-[15px] font-semibold text-slate-900">{title}</h3>
-      <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-slate-500">{description}</p>
+      <h3 className="mt-4 text-[15px] font-semibold text-[var(--ink)]">{title}</h3>
+      <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-[var(--muted)]">{description}</p>
       {action ? <div className="mt-5">{action}</div> : null}
     </div>
   );
@@ -134,10 +137,10 @@ export function SectionTitle({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
+    <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-5 py-4">
       <div>
-        <h2 className="text-[14px] font-semibold text-slate-900">{title}</h2>
-        {description ? <p className="mt-0.5 text-[11.5px] text-slate-400">{description}</p> : null}
+        <h2 className="text-[14px] font-semibold tracking-[-0.02em] text-[var(--ink)]">{title}</h2>
+        {description ? <p className="mt-0.5 text-[11.5px] text-[var(--muted)]">{description}</p> : null}
       </div>
       {action}
     </div>

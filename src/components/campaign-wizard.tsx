@@ -309,7 +309,7 @@ export function CampaignWizard({
               <div className="flex items-start gap-2 rounded-xl bg-slate-50 px-3.5 py-3">
                 <ShieldCheck size={14} className="mt-0.5 shrink-0 text-emerald-500" />
                 <p className="text-[10.5px] leading-relaxed text-slate-500">
-                  Every recipient must have opted in. WabaFlow removes numbers from your audience that previously replied STOP.
+                  Every recipient must have opted in. ap_flow removes numbers from your audience that previously replied STOP.
                 </p>
               </div>
             </StepHeader>
