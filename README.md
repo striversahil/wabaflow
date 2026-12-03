@@ -42,14 +42,9 @@ npm run deploy    # builds and deploys to Cloudflare
 
 For a local run, copy the variables you need into `.dev.vars` (gitignored). In production they live in `wrangler.jsonc` and Workers secrets.
 
-Open https://ap-flow.connect-bui2.workers.dev and sign in with the demo admin:
+Open https://ap-flow.connect-bui2.workers.dev and sign in with the admin email and the password stored in `ADMIN_PASSWORD` (or the password provided with this deployment). The password is never committed to the repository.
 
-```text
-Email: admin@apflow.app
-Password: admin123
-```
-
-Change the password and secrets before sharing the app publicly.
+Rotate `SESSION_SECRET`, `ENCRYPTION_KEY`, `CRON_SECRET` and the admin password before sharing the workspace with anyone else.
 
 ## Cloudflare resources
 
