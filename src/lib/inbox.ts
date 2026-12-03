@@ -9,9 +9,11 @@ import type {
   MessageStatus,
 } from "./types";
 
+const NOW_SQL = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
+
 const CONVERSATION_SELECT = `
   SELECT c.*,
-    (c.service_window_expires_at IS NOT NULL AND c.service_window_expires_at > now()) AS window_open,
+    (c.service_window_expires_at IS NOT NULL AND c.service_window_expires_at > ${NOW_SQL}) AS window_open,
     EXISTS (SELECT 1 FROM suppressions s WHERE s.phone = c.phone) AS opted_out
   FROM conversations c
 `;
@@ -29,8 +31,8 @@ export async function listConversations(filter: "all" | "unread" = "all", search
   if (filter === "unread") clauses.push("c.unread_count > 0");
   const term = search.trim();
   if (term) {
-    params.push("%" + term + "%");
-    clauses.push("(c.name ILIKE $" + params.length + " OR c.phone ILIKE $" + params.length + ")");
+    params.push("%" + term.toLowerCase() + "%");
+    clauses.push("(LOWER(c.name) LIKE $" + params.length + " OR LOWER(c.phone) LIKE $" + params.length + ")");
   }
   const where = clauses.length > 0 ? " WHERE " + clauses.join(" AND ") : "";
   const result = await q<ConversationRecord>(
@@ -49,23 +51,23 @@ export async function getConversationByPhone(phone: string): Promise<Conversatio
 }
 
 export async function getInboxCounts(): Promise<InboxCounts> {
-  const row = await one<{ all: number; unread: number }>(
-    "SELECT count(*)::int AS all, count(*) FILTER (WHERE unread_count > 0)::int AS unread FROM conversations"
+  const row = await one<{ total: number; unread: number }>(
+    "SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN unread_count > 0 THEN 1 ELSE 0 END),0) AS unread FROM conversations"
   );
-  return { all: row?.all || 0, unread: row?.unread || 0 };
+  return { all: Number(row?.total || 0), unread: Number(row?.unread || 0) };
 }
 
 export async function ensureConversationForPhone(phone: string, profileName?: string | null): Promise<ConversationRecord> {
   const name = profileName?.trim() || null;
   await q(
-    "INSERT INTO conversations (id, phone, name, profile_name) VALUES ($1,$2,$3,$4) ON CONFLICT (phone) DO NOTHING",
+    "INSERT OR IGNORE INTO conversations (id, phone, name, profile_name, created_at, updated_at) VALUES ($1,$2,$3,$4,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
     [randomUUID(), phone, name || phone, name]
   );
   let conversation = await getConversationByPhone(phone);
   if (!conversation) throw new Error("Could not create conversation.");
   if (name && conversation.profile_name !== name) {
     await q(
-      "UPDATE conversations SET name = $2, profile_name = $2, updated_at = now() WHERE id = $1",
+      "UPDATE conversations SET name = $2, profile_name = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1",
       [conversation.id, name]
     );
     conversation = (await getConversation(conversation.id)) as ConversationRecord;
@@ -111,11 +113,12 @@ export async function recordInboundMessage(args: {
 }): Promise<{ conversation: ConversationRecord; message: MessageRecord } | null> {
   const conversation = await ensureConversationForPhone(args.phone, args.profileName);
   const timestamp = args.timestamp && !Number.isNaN(args.timestamp.getTime()) ? args.timestamp : new Date();
+  const iso = timestamp.toISOString();
+  const windowExpires = new Date(timestamp.getTime() + 24 * 60 * 60 * 1000).toISOString();
   const inserted = await q<MessageRecord>(
-    `INSERT INTO messages
-      (id, conversation_id, direction, type, body, wamid, status, media_id, media_mime, raw, created_at)
-     VALUES ($1,$2,'INBOUND',$3,$4,$5,'RECEIVED',$6,$7,$8,$9)
-     ON CONFLICT (wamid) DO NOTHING
+    `INSERT OR IGNORE INTO messages
+      (id, conversation_id, direction, type, body, wamid, status, media_id, media_mime, raw, created_at, updated_at)
+     VALUES ($1,$2,'INBOUND',$3,$4,$5,'RECEIVED',$6,$7,$8,$9,$9)
      RETURNING *`,
     [
       randomUUID(),
@@ -126,7 +129,7 @@ export async function recordInboundMessage(args: {
       args.mediaId || null,
       args.mediaMime || null,
       JSON.stringify(args.raw ?? {}),
-      timestamp,
+      iso,
     ]
   );
   const message = inserted.rows[0];
@@ -136,15 +139,15 @@ export async function recordInboundMessage(args: {
     `UPDATE conversations SET
        name = COALESCE(NULLIF($2, ''), name),
        profile_name = COALESCE(NULLIF($2, ''), profile_name),
-       last_message_at = GREATEST(COALESCE(last_message_at, $3), $3),
-       last_message_preview = CASE WHEN COALESCE(last_message_at, $3) <= $3 THEN $4 ELSE last_message_preview END,
-       last_message_direction = CASE WHEN COALESCE(last_message_at, $3) <= $3 THEN 'INBOUND' ELSE last_message_direction END,
+       last_message_at = CASE WHEN last_message_at IS NULL OR datetime(last_message_at) <= datetime($3) THEN $3 ELSE last_message_at END,
+       last_message_preview = CASE WHEN last_message_at IS NULL OR datetime(last_message_at) <= datetime($3) THEN $4 ELSE last_message_preview END,
+       last_message_direction = CASE WHEN last_message_at IS NULL OR datetime(last_message_at) <= datetime($3) THEN 'INBOUND' ELSE last_message_direction END,
        unread_count = unread_count + 1,
-       last_inbound_at = GREATEST(COALESCE(last_inbound_at, $3), $3),
-       service_window_expires_at = GREATEST(COALESCE(service_window_expires_at, $3 + interval '24 hours'), $3 + interval '24 hours'),
-       updated_at = now()
+       last_inbound_at = CASE WHEN last_inbound_at IS NULL OR datetime(last_inbound_at) < datetime($3) THEN $3 ELSE last_inbound_at END,
+       service_window_expires_at = CASE WHEN service_window_expires_at IS NULL OR datetime(service_window_expires_at) < datetime($5) THEN $5 ELSE service_window_expires_at END,
+       updated_at = CURRENT_TIMESTAMP
      WHERE id = $1`,
-    [conversation.id, args.profileName || "", timestamp, previewText(args.body)]
+    [conversation.id, args.profileName || "", iso, previewText(args.body), windowExpires]
   );
 
   const updated = (await getConversation(conversation.id)) as ConversationRecord;
@@ -162,18 +165,18 @@ export async function recordOutboundMessage(args: {
   const status = args.status || "SENT";
   const inserted = await q<MessageRecord>(
     `INSERT INTO messages
-      (id, conversation_id, direction, type, body, template_id, wamid, status)
-     VALUES ($1,$2,'OUTBOUND',$3,$4,$5,$6,$7)
+      (id, conversation_id, direction, type, body, template_id, wamid, status, created_at, updated_at)
+     VALUES ($1,$2,'OUTBOUND',$3,$4,$5,$6,$7,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
      RETURNING *`,
     [randomUUID(), args.conversationId, args.type, args.body, args.templateId || null, args.wamid || null, status]
   );
   await q(
     `UPDATE conversations SET
-       last_message_at = now(),
+       last_message_at = CURRENT_TIMESTAMP,
        last_message_preview = $2,
        last_message_direction = 'OUTBOUND',
        unread_count = 0,
-       updated_at = now()
+       updated_at = CURRENT_TIMESTAMP
      WHERE id = $1`,
     [args.conversationId, previewText(args.body)]
   );
@@ -181,12 +184,12 @@ export async function recordOutboundMessage(args: {
 }
 
 export async function markConversationRead(id: string): Promise<ConversationRecord | null> {
-  await q("UPDATE conversations SET unread_count = 0, updated_at = now() WHERE id = $1", [id]);
+  await q("UPDATE conversations SET unread_count = 0, updated_at = CURRENT_TIMESTAMP WHERE id = $1", [id]);
   return getConversation(id);
 }
 
 export async function setConversationMode(id: string, mode: ConversationMode): Promise<ConversationRecord | null> {
-  await q("UPDATE conversations SET mode = $2, updated_at = now() WHERE id = $1", [id, mode]);
+  await q("UPDATE conversations SET mode = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1", [id, mode]);
   return getConversation(id);
 }
 
@@ -208,7 +211,7 @@ export async function applyMessageStatus(
 
   if (status === "FAILED") {
     await q(
-      "UPDATE messages SET status = 'FAILED', error_code = $2, error_message = $3, updated_at = now() WHERE id = $1",
+      "UPDATE messages SET status = 'FAILED', error_code = $2, error_message = $3, updated_at = CURRENT_TIMESTAMP WHERE id = $1",
       [message.id, errorCode || null, errorMessage || null]
     );
     return;
@@ -218,5 +221,5 @@ export async function applyMessageStatus(
   const currentRank = STATUS_RANK[message.status] ?? -1;
   if (nextRank === undefined || nextRank <= currentRank) return;
 
-  await q("UPDATE messages SET status = $2, updated_at = now() WHERE id = $1", [message.id, status]);
+  await q("UPDATE messages SET status = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1", [message.id, status]);
 }

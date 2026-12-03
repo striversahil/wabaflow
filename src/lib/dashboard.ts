@@ -32,12 +32,12 @@ export interface DashboardData {
 export async function getDashboardData(): Promise<DashboardData> {
   await maybeApproveMockTemplates();
   const templateResult = await q<{ status: string; count: number }>(
-    "SELECT status, count(*)::int AS count FROM templates GROUP BY status"
+    "SELECT status, COUNT(*) AS count FROM templates GROUP BY status"
   );
   const templates: Record<string, number> = { ALL: 0 };
   for (const row of templateResult.rows) {
-    templates[row.status] = row.count;
-    templates.ALL += row.count;
+    templates[row.status] = Number(row.count);
+    templates.ALL += Number(row.count);
   }
 
   const campaignResult = await q<DashboardData["campaigns"][number]>(
@@ -49,21 +49,23 @@ export async function getDashboardData(): Promise<DashboardData> {
     delivered: number;
     read: number;
     failed: number;
-    spend: string;
+    spend: number;
     active: number;
   }>(
-    "SELECT COALESCE(SUM(sent_count),0)::int AS sent, COALESCE(SUM(delivered_count),0)::int AS delivered, COALESCE(SUM(read_count),0)::int AS read, COALESCE(SUM(failed_count),0)::int AS failed, COALESCE(SUM(estimated_cost),0)::text AS spend, count(*) FILTER (WHERE status IN ('RUNNING','PAUSED','QUEUED'))::int AS active FROM campaigns"
+    "SELECT COALESCE(SUM(sent_count),0) AS sent, COALESCE(SUM(delivered_count),0) AS delivered, COALESCE(SUM(read_count),0) AS read, COALESCE(SUM(failed_count),0) AS failed, COALESCE(SUM(estimated_cost),0) AS spend, COALESCE(SUM(CASE WHEN status IN ('RUNNING','PAUSED','QUEUED') THEN 1 ELSE 0 END),0) AS active FROM campaigns"
   );
   const contactsResult = await q<{ count: number }>(
-    "SELECT count(DISTINCT phone)::int AS count FROM campaign_recipients"
+    "SELECT COUNT(DISTINCT phone) AS count FROM campaign_recipients"
   );
-  const suppressionResult = await q<{ count: number }>("SELECT count(*)::int AS count FROM suppressions");
+  const suppressionResult = await q<{ count: number }>("SELECT COUNT(*) AS count FROM suppressions");
 
+  const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   const weeklyResult = await q<{ day: string; count: number }>(
-    "SELECT to_char(date_trunc('day', updated_at), 'YYYY-MM-DD') AS day, count(*)::int AS count FROM campaign_recipients WHERE updated_at > now() - interval '7 days' AND status IN ('SENT','DELIVERED','READ','FAILED') GROUP BY 1"
+    "SELECT substr(updated_at, 1, 10) AS day, COUNT(*) AS count FROM campaign_recipients WHERE updated_at >= $1 AND status IN ('SENT','DELIVERED','READ','FAILED') GROUP BY substr(updated_at, 1, 10)",
+    [cutoff]
   );
   const byDay = new Map<string, number>();
-  for (const row of weeklyResult.rows) byDay.set(row.day, row.count);
+  for (const row of weeklyResult.rows) byDay.set(row.day, Number(row.count));
   const weekly: Array<{ label: string; count: number }> = [];
   for (let index = 6; index >= 0; index -= 1) {
     const date = new Date();
@@ -80,14 +82,14 @@ export async function getDashboardData(): Promise<DashboardData> {
     templates,
     campaigns: campaignResult.rows,
     totals: {
-      sent: totalsResult.rows[0]?.sent || 0,
-      delivered: totalsResult.rows[0]?.delivered || 0,
-      read: totalsResult.rows[0]?.read || 0,
-      failed: totalsResult.rows[0]?.failed || 0,
+      sent: Number(totalsResult.rows[0]?.sent || 0),
+      delivered: Number(totalsResult.rows[0]?.delivered || 0),
+      read: Number(totalsResult.rows[0]?.read || 0),
+      failed: Number(totalsResult.rows[0]?.failed || 0),
       spend: Number(totalsResult.rows[0]?.spend || 0),
-      activeCampaigns: totalsResult.rows[0]?.active || 0,
-      contacts: contactsResult.rows[0]?.count || 0,
-      suppressions: suppressionResult.rows[0]?.count || 0,
+      activeCampaigns: Number(totalsResult.rows[0]?.active || 0),
+      contacts: Number(contactsResult.rows[0]?.count || 0),
+      suppressions: Number(suppressionResult.rows[0]?.count || 0),
     },
     weekly,
   };

@@ -1,8 +1,12 @@
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
+import { envValue } from "./env";
+
+function secret(): string {
+  return envValue("ENCRYPTION_KEY") || envValue("SESSION_SECRET") || "wabaflow-development-key";
+}
 
 function key(): Buffer {
-  const secret = process.env.ENCRYPTION_KEY || process.env.SESSION_SECRET || "wabaflow-development-key";
-  return scryptSync(secret, "wabaflow-secret-box", 32);
+  return scryptSync(secret(), "wabaflow-secret-box", 32);
 }
 
 export function encryptSecret(value: string | null | undefined): string | null {

@@ -1,5 +1,6 @@
 import { q } from "./db";
 import { decryptSecret, encryptSecret } from "./crypto";
+import { envValue } from "./env";
 import type { MetaConfig, MetaMode, PublicSettings, SendingSettings } from "./types";
 
 interface StoredMeta {
@@ -27,14 +28,14 @@ interface MetaInput {
 
 function defaults(): StoredMeta {
   return {
-    mode: process.env.META_MODE === "live" ? "live" : "mock",
-    wabaId: process.env.META_WABA_ID || "",
-    phoneNumberId: process.env.META_PHONE_NUMBER_ID || "",
-    appId: process.env.META_APP_ID || "",
-    graphVersion: process.env.META_GRAPH_VERSION || "v27.0",
-    verifyToken: process.env.META_VERIFY_TOKEN || "ap-flow-verify",
-    accessTokenEnc: process.env.META_ACCESS_TOKEN ? encryptSecret(process.env.META_ACCESS_TOKEN) : null,
-    appSecretEnc: process.env.META_APP_SECRET ? encryptSecret(process.env.META_APP_SECRET) : null,
+    mode: envValue("META_MODE") === "live" ? "live" : "mock",
+    wabaId: envValue("META_WABA_ID") || "",
+    phoneNumberId: envValue("META_PHONE_NUMBER_ID") || "",
+    appId: envValue("META_APP_ID") || "",
+    graphVersion: envValue("META_GRAPH_VERSION") || "v27.0",
+    verifyToken: envValue("META_VERIFY_TOKEN") || "ap-flow-verify",
+    accessTokenEnc: envValue("META_ACCESS_TOKEN") ? encryptSecret(envValue("META_ACCESS_TOKEN")) : null,
+    appSecretEnc: envValue("META_APP_SECRET") ? encryptSecret(envValue("META_APP_SECRET")) : null,
   };
 }
 
@@ -63,7 +64,7 @@ export async function getSendingSettings(): Promise<SendingSettings> {
   const result = await q("SELECT value FROM settings WHERE key = 'sending'");
   const row = result.rows[0] as { value: Partial<SendingSettings> } | undefined;
   return {
-    defaultCountry: row?.value?.defaultCountry || process.env.DEFAULT_COUNTRY || "IN",
+    defaultCountry: row?.value?.defaultCountry || envValue("DEFAULT_COUNTRY") || "IN",
     maxRate: Number(row?.value?.maxRate || 20),
   };
 }
@@ -107,7 +108,7 @@ export async function saveMetaSettings(input: MetaInput): Promise<void> {
     next.appSecretEnc = encryptSecret(input.appSecret.trim());
   }
   await q(
-    "INSERT INTO settings(key, value, updated_at) VALUES('meta', $1::jsonb, now()) ON CONFLICT (key) DO UPDATE SET value = $1::jsonb, updated_at = now()",
+    "INSERT INTO settings(key, value, updated_at) VALUES('meta', $1, CURRENT_TIMESTAMP) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP",
     [JSON.stringify(next)]
   );
 }
@@ -119,7 +120,7 @@ export async function saveSendingSettings(input: Partial<SendingSettings>): Prom
     maxRate: Math.max(1, Math.min(80, Number(input.maxRate || current.maxRate))),
   };
   await q(
-    "INSERT INTO settings(key, value, updated_at) VALUES('sending', $1::jsonb, now()) ON CONFLICT (key) DO UPDATE SET value = $1::jsonb, updated_at = now()",
+    "INSERT INTO settings(key, value, updated_at) VALUES('sending', $1, CURRENT_TIMESTAMP) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP",
     [JSON.stringify(next)]
   );
 }

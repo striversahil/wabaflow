@@ -57,6 +57,43 @@ export default async function OverviewPage() {
         }
       />
 
+      <section className="relative mb-5 overflow-hidden rounded-[22px] bg-[#141412] px-5 py-5 text-white shadow-[0_26px_60px_-38px_rgba(20,20,18,0.7)] sm:px-6 sm:py-6">
+        <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-[#d9ff57]/10 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-28 left-1/3 h-56 w-56 rounded-full bg-[#d9ff57]/[0.05] blur-3xl" />
+        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="max-w-[430px]">
+            <p className="flex items-center gap-2 text-[9px] font-semibold uppercase tracking-[0.18em] text-[#d9ff57]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#d9ff57]" /> Send pipeline
+            </p>
+            <h2 className="mt-2.5 text-[21px] font-semibold leading-[1.15] tracking-[-0.04em] sm:text-[24px]">
+              One calm path from approved copy to delivered messages.
+            </h2>
+            <p className="mt-2 text-[11.5px] leading-relaxed text-slate-400">
+              Each step is validated before the next one starts, so nothing reaches a customer by accident.
+            </p>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-3 lg:w-[510px]">
+            {[
+              { href: "/templates", number: "01", label: "Choose a template", note: "Approved and ready", icon: LayoutTemplate },
+              { href: "/audience", number: "02", label: "Clean the audience", note: "Validated and opted in", icon: Users },
+              { href: "/campaigns/new", number: "03", label: "Launch the send", note: "Track it live", icon: Send },
+            ].map((step, index) => (
+              <Link key={step.href} href={step.href} className="group flex flex-col rounded-xl border border-white/[0.08] bg-white/[0.045] p-3 transition hover:border-[#d9ff57]/30 hover:bg-white/[0.075]">
+                <div className="flex items-center justify-between">
+                  <span className="grid h-7 w-7 place-items-center rounded-lg bg-white/[0.06] text-slate-300 transition group-hover:bg-[#d9ff57] group-hover:text-[#141412]">
+                    <step.icon size={14} />
+                  </span>
+                  <span className="text-[8.5px] font-semibold tracking-[0.16em] text-slate-500 group-hover:text-[#d9ff57]">{step.number}</span>
+                </div>
+                <p className="mt-3 text-[11.5px] font-semibold text-slate-100">{step.label}</p>
+                <p className="mt-0.5 text-[9.5px] text-slate-500">{step.note}</p>
+                {index < 2 ? <ArrowRight size={11} className="mt-2 text-slate-600 transition group-hover:text-[#d9ff57]" /> : null}
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <div className="mb-6 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Messages sent"

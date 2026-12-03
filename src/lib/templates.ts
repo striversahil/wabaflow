@@ -19,7 +19,7 @@ export async function maybeApproveMockTemplates(): Promise<void> {
   const config = await getMetaSettings();
   if (config.mode !== "mock") return;
   const result = await q<TemplateRecord>(
-    "UPDATE templates SET status = 'APPROVED', quality = COALESCE(quality, 'GREEN'), updated_at = now() WHERE status = 'PENDING' AND submitted_at IS NOT NULL AND submitted_at < now() - interval '6 seconds' RETURNING *"
+    "UPDATE templates SET status = 'APPROVED', quality = COALESCE(quality, 'GREEN'), updated_at = CURRENT_TIMESTAMP WHERE status = 'PENDING' AND submitted_at IS NOT NULL AND datetime(submitted_at) < datetime('now','-6 seconds') RETURNING *"
   );
   for (const row of result.rows) {
     await q(
@@ -53,7 +53,7 @@ export async function getTemplateEvents(id: string): Promise<TemplateEvent[]> {
 export async function getTemplateCounts(): Promise<Record<string, number>> {
   await maybeApproveMockTemplates();
   const result = await q<{ status: string; count: number }>(
-    "SELECT status, count(*)::int AS count FROM templates GROUP BY status"
+    "SELECT status, COUNT(*) AS count FROM templates GROUP BY status"
   );
   const counts: Record<string, number> = { ALL: 0 };
   for (const row of result.rows) {
@@ -81,7 +81,7 @@ export async function createTemplate(input: TemplateInput, submit: boolean): Pro
   }
   const id = randomUUID();
   await q(
-    "INSERT INTO templates (id, name, language, category, header_type, header_text, header_media_url, body_text, footer_text, buttons, samples, status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,'DRAFT')",
+    "INSERT INTO templates (id, name, language, category, header_type, header_text, header_media_url, body_text, footer_text, buttons, samples, status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'DRAFT')",
     [
       id,
       input.name,
@@ -119,7 +119,7 @@ export async function updateTemplate(id: string, input: TemplateInput): Promise<
   );
   if (duplicate) throw new Error("Another template already uses this name and language.");
   await q(
-    "UPDATE templates SET name = $2, language = $3, category = $4, header_type = $5, header_text = $6, header_media_url = $7, body_text = $8, footer_text = $9, buttons = $10::jsonb, samples = $11::jsonb, updated_at = now() WHERE id = $1",
+    "UPDATE templates SET name = $2, language = $3, category = $4, header_type = $5, header_text = $6, header_media_url = $7, body_text = $8, footer_text = $9, buttons = $10, samples = $11, updated_at = CURRENT_TIMESTAMP WHERE id = $1",
     [
       id,
       input.name,
@@ -157,7 +157,7 @@ export async function submitTemplate(id: string): Promise<TemplateRecord> {
   const payload = buildCreatePayload(input, handle);
   const result = await createMetaTemplate(config, payload);
   await q(
-    "UPDATE templates SET status = 'PENDING', meta_id = $2, submitted_at = now(), rejection_reason = NULL, updated_at = now() WHERE id = $1",
+    "UPDATE templates SET status = 'PENDING', meta_id = $2, submitted_at = CURRENT_TIMESTAMP, rejection_reason = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1",
     [id, result.id]
   );
   await q(
@@ -180,7 +180,7 @@ export async function duplicateTemplate(id: string): Promise<TemplateRecord> {
   }
   const newId = randomUUID();
   await q(
-    "INSERT INTO templates (id, name, language, category, header_type, header_text, header_media_url, body_text, footer_text, buttons, samples, status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,'DRAFT')",
+    "INSERT INTO templates (id, name, language, category, header_type, header_text, header_media_url, body_text, footer_text, buttons, samples, status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'DRAFT')",
     [
       newId,
       name,
@@ -214,7 +214,7 @@ export async function syncTemplates(): Promise<{ synced: number; matched: number
     if (!local) continue;
     matched += 1;
     await q(
-      "UPDATE templates SET name = $2, status = $3, category = COALESCE($4, category), language = COALESCE($5, language), rejection_reason = $6, updated_at = now() WHERE id = $1",
+      "UPDATE templates SET name = $2, status = $3, category = COALESCE($4, category), language = COALESCE($5, language), rejection_reason = $6, updated_at = CURRENT_TIMESTAMP WHERE id = $1",
       [local.id, item.name, item.status, item.category || null, item.language || null, item.rejected_reason || null]
     );
     synced += 1;
@@ -228,7 +228,7 @@ export async function applyTemplateWebhook(
   reason: string | null
 ): Promise<void> {
   const result = await q<{ id: string }>(
-    "UPDATE templates SET status = $1, rejection_reason = $2, updated_at = now() WHERE meta_id = $3 RETURNING id",
+    "UPDATE templates SET status = $1, rejection_reason = $2, updated_at = CURRENT_TIMESTAMP WHERE meta_id = $3 RETURNING id",
     [status, reason, metaId]
   );
   for (const row of result.rows) {

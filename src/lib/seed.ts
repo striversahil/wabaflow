@@ -1,7 +1,26 @@
-import type { Pool } from "pg";
 import { randomUUID } from "node:crypto";
 import { APP_DEMO_EMAIL } from "./brand";
 import { hashPassword } from "./password";
+import { envValue } from "./env";
+
+export interface D1RunResult {
+  success?: boolean;
+  meta?: { changes?: number };
+  results?: Array<Record<string, unknown>>;
+}
+
+export interface D1PreparedStatement {
+  bind(...values: unknown[]): D1PreparedStatement;
+  all<T = Record<string, unknown>>(): Promise<{ results?: T[] }>;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  run(): Promise<D1RunResult>;
+}
+
+export interface D1Database {
+  prepare(query: string): D1PreparedStatement;
+  batch(statements: D1PreparedStatement[]): Promise<D1RunResult[]>;
+  exec(query: string): Promise<{ count: number; duration: number }>;
+}
 
 interface SeedTemplate {
   name: string;
@@ -86,14 +105,20 @@ const TEMPLATES: SeedTemplate[] = [
   },
 ];
 
-async function insertTemplate(pool: Pool, item: SeedTemplate): Promise<string> {
+const TEMPLATE_COLUMNS =
+  "INSERT OR IGNORE INTO templates (id, meta_id, name, language, category, header_type, header_text, header_media_url, body_text, footer_text, buttons, samples, status, rejection_reason, quality, submitted_at, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
+
+function isoDaysAgo(days: number): string {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+}
+
+async function insertTemplate(db: D1Database, item: SeedTemplate): Promise<string> {
   const id = randomUUID();
-  const submitted = item.submittedDaysAgo
-    ? new Date(Date.now() - item.submittedDaysAgo * 24 * 60 * 60 * 1000)
-    : null;
-  await pool.query(
-    "INSERT INTO templates (id, meta_id, name, language, category, header_type, header_text, header_media_url, body_text, footer_text, buttons, samples, status, rejection_reason, quality, submitted_at, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13,$14,$15,$16,$17,$17)",
-    [
+  const submitted = item.submittedDaysAgo ? isoDaysAgo(item.submittedDaysAgo) : null;
+  const created = submitted || new Date().toISOString();
+  await db
+    .prepare(TEMPLATE_COLUMNS)
+    .bind(
       id,
       item.status === "DRAFT" ? null : "mock_seed_" + id.slice(0, 8),
       item.name,
@@ -110,13 +135,14 @@ async function insertTemplate(pool: Pool, item: SeedTemplate): Promise<string> {
       item.rejection || null,
       item.quality || null,
       submitted,
-      submitted || new Date(),
-    ]
-  );
-  await pool.query(
-    "INSERT INTO template_events (id, template_id, status, note) VALUES ($1,$2,$3,$4)",
-    [randomUUID(), id, item.status, item.rejection ? "Rejected by Meta: " + item.rejection : "Seed template"]
-  );
+      created,
+      created
+    )
+    .run();
+  await db
+    .prepare("INSERT OR IGNORE INTO template_events (id, template_id, status, note) VALUES (?,?,?,?)")
+    .bind(randomUUID(), id, item.status, item.rejection ? "Rejected by Meta: " + item.rejection : "Seed template")
+    .run();
   return id;
 }
 
@@ -138,7 +164,7 @@ function recipientStatus(index: number, mode: string): string {
 }
 
 async function insertCampaign(
-  pool: Pool,
+  db: D1Database,
   args: {
     name: string;
     templateId: string;
@@ -161,11 +187,13 @@ async function insertCampaign(
   const read = count(["READ"]);
   const failed = count(["FAILED"]);
   const skipped = count(["SKIPPED"]);
-  const created = new Date(Date.now() - args.createdDaysAgo * 24 * 60 * 60 * 1000);
+  const created = isoDaysAgo(args.createdDaysAgo);
   const campaignStatus = args.mode === "completed" ? "COMPLETED" : args.mode === "paused" ? "PAUSED" : "DRAFT";
-  await pool.query(
-    "INSERT INTO campaigns (id, name, template_id, status, rate, total_count, sent_count, delivered_count, read_count, failed_count, skipped_count, estimated_cost, created_at, started_at, completed_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$13)",
-    [
+  await db
+    .prepare(
+      "INSERT OR IGNORE INTO campaigns (id, name, template_id, status, rate, total_count, sent_count, delivered_count, read_count, failed_count, skipped_count, estimated_cost, created_at, started_at, completed_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+    )
+    .bind(
       campaignId,
       args.name,
       args.templateId,
@@ -180,11 +208,14 @@ async function insertCampaign(
       Math.round(args.total * 0.0125 * 10000) / 10000,
       created,
       args.mode === "draft" ? null : created,
-      args.mode === "completed" ? new Date(created.getTime() + 3600000) : null,
-    ]
-  );
+      args.mode === "completed" ? new Date(new Date(created).getTime() + 3600000).toISOString() : null,
+      created
+    )
+    .run();
   if (args.mode === "draft") return;
+
   const variableCount = (args.templateBody.match(/{{\s*[a-zA-Z0-9_]+\s*}}/g) || []).length;
+  let batch: D1PreparedStatement[] = [];
   for (let index = 0; index < args.total; index += 1) {
     const params: Record<string, string> = {};
     for (let variable = 1; variable <= variableCount; variable += 1) {
@@ -193,100 +224,86 @@ async function insertCampaign(
       else params[String(variable)] = "2 Dec";
     }
     const status = statuses[index];
-    await pool.query(
-      "INSERT INTO campaign_recipients (id, campaign_id, row_number, phone, params, media_url, status, wamid, error_code, error_message, attempts, created_at, updated_at) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11,$12,$12)",
-      [
-        randomUUID(),
-        campaignId,
-        index + 2,
-        "+9198765" + String(10000 + index),
-        JSON.stringify(params),
-        args.media || null,
-        status,
-        status === "PENDING" ? null : "wamid.mock.seed." + campaignId.slice(0, 6) + "." + index,
-        status === "FAILED" ? "131026" : null,
-        status === "FAILED" ? "Recipient is not on WhatsApp" : null,
-        status === "PENDING" ? 0 : 1,
-        created,
-      ]
+    batch.push(
+      db
+        .prepare(
+          "INSERT OR IGNORE INTO campaign_recipients (id, campaign_id, row_number, phone, params, media_url, status, wamid, error_code, error_message, attempts, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)"
+        )
+        .bind(
+          randomUUID(),
+          campaignId,
+          index + 2,
+          "+9198765" + String(10000 + index),
+          JSON.stringify(params),
+          args.media || null,
+          status,
+          status === "PENDING" ? null : "wamid.mock.seed." + campaignId.slice(0, 6) + "." + index,
+          status === "FAILED" ? "131026" : null,
+          status === "FAILED" ? "Recipient is not on WhatsApp" : null,
+          status === "PENDING" ? 0 : 1,
+          created,
+          created
+        )
     );
+    if (batch.length >= 50) {
+      await db.batch(batch);
+      batch = [];
+    }
   }
+  if (batch.length > 0) await db.batch(batch);
 }
 
-export async function seedDatabase(pool: Pool): Promise<void> {
-  const lock = await pool.connect();
-  try {
-    await lock.query("SELECT pg_advisory_lock($1)", [746352]);
-    const existing = await pool.query("SELECT count(*)::int AS count FROM users");
-    if (existing.rows[0].count > 0) {
-      await pool.query(
-        "UPDATE users SET email = $1 WHERE lower(email) = 'admin@wabaflow.app' AND NOT EXISTS (SELECT 1 FROM users WHERE lower(email) = $1)",
-        [APP_DEMO_EMAIL]
-      );
-      await pool.query(
-        "UPDATE templates SET footer_text = replace(footer_text, 'WabaFlow', 'ap_flow'), updated_at = now() WHERE footer_text IN ('WabaFlow Commerce', 'WabaFlow Care')"
-      );
-      await pool.query(
-        "UPDATE templates SET samples = replace(samples::text, '\"WF-', '\"AP-')::jsonb, updated_at = now() WHERE samples::text LIKE '%\"WF-%'"
-      );
-      return;
-    }
+export async function seedDatabase(db: D1Database): Promise<void> {
+  const email = envValue("ADMIN_EMAIL") || APP_DEMO_EMAIL;
+  const password = envValue("ADMIN_PASSWORD") || "admin123";
+  const admin = await db
+    .prepare("INSERT OR IGNORE INTO users (id, email, name, password_hash, role) VALUES (?,?,?,?,?)")
+    .bind(randomUUID(), email.toLowerCase(), "Sahil", hashPassword(password), "admin")
+    .run();
 
-    const email = process.env.ADMIN_EMAIL || APP_DEMO_EMAIL;
-    const password = process.env.ADMIN_PASSWORD || "admin123";
-    await pool.query(
-      "INSERT INTO users (id, email, name, password_hash, role) VALUES ($1,$2,$3,$4,$5)",
-      [randomUUID(), email.toLowerCase(), "Sahil", hashPassword(password), "admin"]
-    );
+  if ((admin.meta?.changes ?? 0) === 0) return;
 
-    if (process.env.SEED_DEMO === "false") return;
+  if (envValue("SEED_DEMO") === "false") return;
 
-    const templateIds: string[] = [];
-    for (const item of TEMPLATES) {
-      templateIds.push(await insertTemplate(pool, item));
-    }
+  const templateIds: string[] = [];
+  for (const item of TEMPLATES) {
+    templateIds.push(await insertTemplate(db, item));
+  }
 
-    await insertCampaign(pool, {
-      name: "Monsoon early access",
-      templateId: templateIds[0],
-      templateBody: TEMPLATES[0].body,
-      total: 62,
-      mode: "completed",
-      rate: 15,
-      createdDaysAgo: 3,
-      media: TEMPLATES[0].media,
-    });
-    await insertCampaign(pool, {
-      name: "Appointment reminders — Tuesday",
-      templateId: templateIds[2],
-      templateBody: TEMPLATES[2].body,
-      total: 45,
-      mode: "paused",
-      rate: 10,
-      createdDaysAgo: 1,
-    });
-    await insertCampaign(pool, {
-      name: "Festive preview",
-      templateId: templateIds[3],
-      templateBody: TEMPLATES[3].body,
-      total: 0,
-      mode: "draft",
-      rate: 10,
-      createdDaysAgo: 0,
-    });
+  await insertCampaign(db, {
+    name: "Monsoon early access",
+    templateId: templateIds[0],
+    templateBody: TEMPLATES[0].body,
+    total: 62,
+    mode: "completed",
+    rate: 15,
+    createdDaysAgo: 3,
+    media: TEMPLATES[0].media,
+  });
+  await insertCampaign(db, {
+    name: "Appointment reminders — Tuesday",
+    templateId: templateIds[2],
+    templateBody: TEMPLATES[2].body,
+    total: 45,
+    mode: "paused",
+    rate: 10,
+    createdDaysAgo: 1,
+  });
+  await insertCampaign(db, {
+    name: "Order update preview",
+    templateId: templateIds[1],
+    templateBody: TEMPLATES[1].body,
+    total: 0,
+    mode: "draft",
+    rate: 10,
+    createdDaysAgo: 0,
+  });
 
-    const suppress = ["+91987659999", "+919812345678", "+919900001111"];
-    for (const phone of suppress) {
-      await pool.query(
-        "INSERT INTO suppressions (id, phone, reason, source) VALUES ($1,$2,$3,$4) ON CONFLICT (phone) DO NOTHING",
-        [randomUUID(), phone, "Customer replied STOP", "webhook"]
-      );
-    }
-  } finally {
-    try {
-      await lock.query("SELECT pg_advisory_unlock($1)", [746352]);
-    } finally {
-      lock.release();
-    }
+  const suppress = ["+91987659999", "+919812345678", "+919900001111"];
+  for (const phone of suppress) {
+    await db
+      .prepare("INSERT OR IGNORE INTO suppressions (id, phone, reason, source) VALUES (?,?,?,?)")
+      .bind(randomUUID(), phone, "Customer replied STOP", "webhook")
+      .run();
   }
 }

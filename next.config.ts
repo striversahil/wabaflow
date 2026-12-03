@@ -1,8 +1,10 @@
 import type { NextConfig } from "next";
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
+
+initOpenNextCloudflareForDev();
 
 const nextConfig: NextConfig = {
-  output: "standalone",
-  serverExternalPackages: ["pg", "exceljs", "bullmq"],
+  serverExternalPackages: ["exceljs"],
 };
 
 export default nextConfig;

@@ -4,6 +4,8 @@ WhatsApp operations, handled. ap_flow is a focused WhatsApp Cloud API console fo
 
 > Official Meta WhatsApp Cloud API only. No WhatsApp Web pairing, no QR-code automation, no unofficial libraries.
 
+**Live app:** https://ap-flow.connect-bui2.workers.dev
+
 ## What it does
 
 - **Template workflow** — write a template, preview it in a WhatsApp-style phone, submit it to Meta and track PENDING / APPROVED / REJECTED / PAUSED / DISABLED status.
@@ -20,48 +22,88 @@ WhatsApp operations, handled. ap_flow is a focused WhatsApp Cloud API console fo
 
 - Next.js 16 App Router, React 19, TypeScript
 - Tailwind CSS v4 with hand-rolled UI primitives
-- PostgreSQL 16 through pg, no ORM
-- Redis 7 and BullMQ for campaign jobs
+- Cloudflare Workers through OpenNext
+- Cloudflare D1 as the only database
+- A Cloudflare cron trigger every minute for campaign sending
 - ExcelJS, csv-parse, libphonenumber-js
 - Meta Graph API v27.0
-- Cloudflare Quick Tunnel plus a small Worker reverse proxy for a stable public URL
 
-## Quick start with Docker
+There is no PostgreSQL, Redis, BullMQ, Docker or tunnel process in the runtime. The app deploys and runs entirely on Cloudflare.
+
+## Run and deploy
 
 ```bash
-docker compose up -d --build
+npm install
+npm run dev       # local Worker runtime with D1
+npm test
+npm run typecheck
+npm run deploy    # builds and deploys to Cloudflare
 ```
 
-The tunnel service reads `.env.tunnel`, which is gitignored. On a fresh checkout, copy `.env.tunnel.example` and fill in the deployed Worker URL and sync secret before starting the stack.
+For a local run, copy the variables you need into `.dev.vars` (gitignored). In production they live in `wrangler.jsonc` and Workers secrets.
 
-Open http://localhost:3005 and sign in:
+Open https://ap-flow.connect-bui2.workers.dev and sign in with the demo admin:
 
 ```text
-Email:    admin@apflow.app
+Email: admin@apflow.app
 Password: admin123
 ```
 
-The stack starts Postgres, Redis, the Next.js app, a BullMQ worker and the self-registering Cloudflare tunnel. It runs in mock mode by default, so templates auto-approve and sends are simulated.
+Change the password and secrets before sharing the app publicly.
 
-## Stable public URL
+## Cloudflare resources
 
 ```text
-https://wabaflow-proxy.connect-bui2.workers.dev
+Worker:      ap-flow
+D1 database: apflow-db
+D1 id:       e7d765b1-a801-40b0-a255-8de43ebd3f8c
+Cron:        * * * * *
 ```
 
-The tunnel container starts a Quick Tunnel and registers its rotating `trycloudflare.com` origin with the Worker. The Worker stores the current backend in Workers KV, so browsers and the Meta webhook keep one stable hostname.
-
-Check the current backend:
+The first request creates the schema in D1 and seeds the demo workspace if the database is empty. To inspect it:
 
 ```bash
-curl -s https://wabaflow-proxy.connect-bui2.workers.dev/__wabaflow/health
+npx wrangler d1 execute apflow-db --remote --command "SELECT name FROM sqlite_master WHERE type='table'"
 ```
 
-If the Worker returns `backend is not connected yet`, check `docker logs wabaflow-tunnel` for `Registered stable proxy backend`. The stack still depends on the Docker host being online; use an always-on machine or a named tunnel for 24/7 delivery.
+### Secrets
 
-The Worker source is `cloudflare/worker.mjs`. Its sync endpoint is protected by the random secret in `.env.tunnel` (gitignored, mode 600). Redeploy from `cloudflare/` with `npx wrangler deploy`, then set the matching secret with `npx wrangler secret put SYNC_SECRET`.
+Set the following once per Cloudflare account. The same values go in `.dev.vars` for local development.
 
-The Worker path, KV namespace, container names and cookie name keep their legacy `wabaflow` identifiers for live compatibility. Visible product branding is ap_flow.
+```bash
+npx wrangler secret put SESSION_SECRET
+npx wrangler secret put ENCRYPTION_KEY
+npx wrangler secret put CRON_SECRET
+```
+
+The scheduled handler calls `/api/jobs/tick` with `CRON_SECRET`. If the secret is missing, campaign ticks return 401 and only the immediate post-start runner runs.
+
+## Environment variables
+
+| Name | Purpose |
+| --- | --- |
+| `APP_URL` | Public Worker URL; used in links and Meta callback copy |
+| `SESSION_SECRET` | Signs session cookies |
+| `ENCRYPTION_KEY` | AES-256-GCM key for stored Meta tokens |
+| `CRON_SECRET` | Protects the scheduled campaign tick |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | First-boot demo admin only |
+| `SEED_DEMO` | Set `false` to skip demo data on an empty database |
+| `META_MODE` | `mock` for simulated sends, `live` for the Cloud API |
+| `META_WABA_ID`, `META_PHONE_NUMBER_ID` | WhatsApp Business account and sender |
+| `META_ACCESS_TOKEN`, `META_APP_SECRET` | Meta credentials; can also be saved in Settings |
+| `META_VERIFY_TOKEN` | Webhook verification value |
+| `META_GRAPH_VERSION` | Graph API version, default `v27.0` |
+| `DEFAULT_COUNTRY` | Country used when normalising local numbers |
+
+## Meta setup
+
+1. Open Settings and enter the WABA ID, phone number ID, access token and app secret. Tokens are encrypted with AES-256-GCM before storage. Use a permanent System User token; the short-lived token on Meta's API Setup page expires after 24 hours.
+2. Add the callback URL in the Meta app: `https://ap-flow.connect-bui2.workers.dev/api/webhook`.
+3. Use the verify token shown in Settings.
+4. Subscribe to the `messages` webhook field.
+5. Send a test template, then reply from the receiving phone. The reply appears in Inbox and opens the 24-hour window.
+
+Mock mode never contacts Meta, so test sends are labelled simulated and no message is billed.
 
 ## Inbox and the 24-hour window
 
@@ -73,56 +115,23 @@ WhatsApp allows free-form text only for 24 hours after the customer last message
 
 `/intervene` switches the conversation to HUMAN mode and focuses the composer. `/intervene <message>` switches mode and sends that message. `/release` returns the chat to AUTO. `/help` lists the commands. Human mode is an explicit takeover; ap_flow does not run an automatic reply bot.
 
-## Meta setup
-
-1. Open Settings and enter the WABA ID, phone number ID, access token and app secret. Tokens are encrypted with AES-256-GCM before storage. Use a permanent System User token; the short-lived token on Meta's API Setup page expires after 24 hours and ap_flow will ask for a fresh one.
-2. Add the callback URL in the Meta app: `https://wabaflow-proxy.connect-bui2.workers.dev/api/webhook`.
-3. Use the verify token shown in Settings. Existing installs keep their current token so the live webhook does not break during the brand migration.
-4. Subscribe to the `messages` webhook field.
-5. Send a test template, then reply from the receiving phone. The reply appears in Inbox and opens the 24-hour window.
-
-Mock mode never contacts Meta, so test sends are labelled simulated and no message is billed.
-
-## Local development
-
-Prerequisites: Node.js 22+, PostgreSQL 16 and Redis 7.
-
-```bash
-cp .env.example .env.local
-npm install
-npm run dev
-```
-
-In a second terminal, start the campaign worker:
-
-```bash
-npm run worker
-```
-
-The example database URL uses Postgres on port 5433; adjust it for your local install. Tables and the demo workspace are created on first boot.
-
-Useful checks:
-
-```bash
-npm test
-npm run typecheck
-npm run build
-```
-
 ## Project layout
 
 ```text
-src/app/(app)              authenticated product pages
-src/app/(app)/inbox        conversation list and chat workspace
-src/app/api/inbox          list, thread, read, mode, send, demo routes
-src/app/api/webhook        Meta inbound and delivery-status webhook
-src/components/inbox       composer, template picker, workspace
-src/lib/inbox.ts           conversation and message repository
-src/lib/inbox-commands.ts  /intervene, /release, /help parsing
-src/lib/inbox-utils.ts     window boundary and inbound media formatting
-src/lib/meta.ts            Cloud API client with mock mode
-src/lib/schema.ts          PostgreSQL schema and indexes
-cloudflare/worker.mjs      stable reverse proxy for the Quick Tunnel
+wrangler.jsonc                         Worker, D1, cron and runtime variables
+cloudflare-entry.mjs                   Worker fetch + scheduled entry
+open-next.config.ts                    OpenNext Cloudflare config
+src/app/(app)                          authenticated product pages
+src/app/(app)/inbox                    conversation list and chat workspace
+src/app/api/inbox                      list, thread, read, mode, send, demo routes
+src/app/api/webhook                    Meta inbound and delivery-status webhook
+src/app/api/jobs/tick                  cron-protected campaign tick
+src/components/inbox                   composer, template picker, workspace
+src/lib/db.ts                          D1 adapter and automatic schema/seed
+src/lib/schema.ts                      SQLite schema for D1
+src/lib/jobs.ts                        background campaign scheduling
+src/lib/runner.ts                      bounded campaign sending slices
+src/lib/meta.ts                        Cloud API client with mock mode
 ```
 
 ## Compliance and limits
@@ -133,13 +142,3 @@ cloudflare/worker.mjs      stable reverse proxy for the Quick Tunnel
 - Marketing messages on the Cloud API are scheduled to sunset on 13 October 2027, with `marketing_messages` as the successor endpoint. Utility and authentication templates remain unaffected.
 - Mock mode is for demos and testing only.
 
-## Security
-
-- scrypt-hashed passwords and signed HMAC session cookies
-- AES-256-GCM encryption for Meta access tokens and app secrets
-- HMAC-SHA256 verification of inbound webhook payloads
-- parameterised SQL queries throughout
-- authenticated API routes and page-level session guards
-- Worker sync endpoint protected by a random shared secret and limited to `https://*.trycloudflare.com`
-
-Before exposing the stack, change `SESSION_SECRET`, `ENCRYPTION_KEY` and the admin password in `docker-compose.yml`, or move them into an untracked `.env` file.

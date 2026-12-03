@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { q, one } from "./db";
+import { getD1, q, one } from "./db";
 import { parseSpreadsheet, autoMap, type AutoMapping } from "./excel";
 import { extractVariables } from "./template-payload";
 import { normalizePhone } from "./phone";
@@ -30,25 +30,27 @@ export async function createImportFromFile(
   const auto = autoMap(parsed.headers, variables, hasMedia);
   const importId = randomUUID();
   await q(
-    "INSERT INTO imports (id, filename, headers, mapping, total_rows, template_id) VALUES ($1,$2,$3::jsonb,$4::jsonb,$5,$6)",
+    "INSERT INTO imports (id, filename, headers, mapping, total_rows, template_id, created_at) VALUES ($1,$2,$3,$4,$5,$6,CURRENT_TIMESTAMP)",
     [importId, filename, JSON.stringify(parsed.headers), JSON.stringify(auto), parsed.totalRows, templateId]
   );
 
   const rows = parsed.rows;
-  for (let offset = 0; offset < rows.length; offset += 400) {
-    const chunk = rows.slice(offset, offset + 400);
-    const values: unknown[] = [];
-    const placeholders: string[] = [];
-    chunk.forEach((row, index) => {
-      const base = index * 4;
-      placeholders.push("($" + (base + 1) + ",$" + (base + 2) + ",$" + (base + 3) + ",$" + (base + 4) + "::jsonb)");
-      values.push(randomUUID(), importId, offset + index + 2, JSON.stringify(row));
-    });
-    await q(
-      "INSERT INTO import_rows (id, import_id, row_number, raw) VALUES " + placeholders.join(","),
-      values
+  const db = getD1();
+  let batch = [];
+  for (let index = 0; index < rows.length; index += 1) {
+    batch.push(
+      db
+        .prepare(
+          "INSERT INTO import_rows (id, import_id, row_number, raw, status, created_at) VALUES (?,?,?,?, 'PENDING', CURRENT_TIMESTAMP)"
+        )
+        .bind(randomUUID(), importId, index + 2, JSON.stringify(rows[index]))
     );
+    if (batch.length >= 50) {
+      await db.batch(batch);
+      batch = [];
+    }
   }
+  if (batch.length > 0) await db.batch(batch);
 
   return validateImport(importId, auto as ColumnMapping);
 }
@@ -138,35 +140,33 @@ export async function validateImport(
     updates.push({ id: row.id, phone, params, media, optedIn, status, error });
   }
 
-  for (let offset = 0; offset < updates.length; offset += 250) {
-    const chunk = updates.slice(offset, offset + 250);
-    const placeholders: string[] = [];
-    const values: unknown[] = [];
-    chunk.forEach((row, index) => {
-      const base = index * 7;
-      placeholders.push(
-        "($" + (base + 1) + ",$" + (base + 2) + ",$" + (base + 3) + "::jsonb,$" + (base + 4) + "::text,$" + (base + 5) + "::boolean,$" + (base + 6) + ",$" + (base + 7) + ")"
-      );
-      values.push(
-        row.id,
-        row.phone,
-        JSON.stringify(row.params),
-        row.media,
-        row.optedIn,
-        row.status,
-        row.error
-      );
-    });
-    await q(
-      "UPDATE import_rows AS r SET phone = v.phone, params = v.params, media_url = v.media_url, opted_in = v.opted_in, status = v.status, error = v.error FROM (VALUES " +
-        placeholders.join(",") +
-        ") AS v(id, phone, params, media_url, opted_in, status, error) WHERE r.id = v.id",
-      values
+  const db = getD1();
+  let batch = [];
+  for (const row of updates) {
+    batch.push(
+      db
+        .prepare(
+          "UPDATE import_rows SET phone = ?, params = ?, media_url = ?, opted_in = ?, status = ?, error = ? WHERE id = ?"
+        )
+        .bind(
+          row.phone,
+          JSON.stringify(row.params),
+          row.media,
+          row.optedIn ? 1 : 0,
+          row.status,
+          row.error,
+          row.id
+        )
     );
+    if (batch.length >= 50) {
+      await db.batch(batch);
+      batch = [];
+    }
   }
+  if (batch.length > 0) await db.batch(batch);
 
   await q(
-    "UPDATE imports SET mapping = $2::jsonb, total_rows = $3, valid_rows = $4, invalid_rows = $5, suppressed_rows = $6, errors = $7::jsonb WHERE id = $1",
+    "UPDATE imports SET mapping = $2, total_rows = $3, valid_rows = $4, invalid_rows = $5, suppressed_rows = $6, errors = $7 WHERE id = $1",
     [
       importId,
       JSON.stringify(mapping),
@@ -208,6 +208,9 @@ export async function getImportRows(importId: string): Promise<Array<{
     phone: string;
     params: Record<string, string>;
     media_url: string | null;
-  }>("SELECT id, row_number, phone, params, media_url FROM import_rows WHERE import_id = $1 AND status = 'VALID' ORDER BY row_number", [importId]);
+  }>(
+    "SELECT id, row_number, phone, params, media_url FROM import_rows WHERE import_id = $1 AND status = 'VALID' ORDER BY row_number",
+    [importId]
+  );
   return result.rows;
 }

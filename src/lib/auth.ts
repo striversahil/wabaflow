@@ -1,13 +1,14 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { q } from "./db";
+import { envValue } from "./env";
 import type { UserRecord } from "./types";
 
 export const SESSION_COOKIE = "waba_session";
 const SESSION_DAYS = 7;
 
 function sessionSecret(): string {
-  return process.env.SESSION_SECRET || "wabaflow-development-session";
+  return envValue("SESSION_SECRET") || "wabaflow-development-session";
 }
 
 export function createSessionToken(userId: string): string {
