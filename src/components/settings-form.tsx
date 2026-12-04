@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import type { ConnectionInfo, MetaMode, PublicSettings } from "@/lib/types";
 import { PageHeader, cn } from "./ui";
+import { WebhookStatus } from "./webhook-status";
 
 const COUNTRIES = [
   ["IN", "India (+91)"],
@@ -348,6 +349,8 @@ export function SettingsForm({ initial }: { initial: PublicSettings }) {
               </p>
             </div>
           </section>
+
+          <WebhookStatus />
 
           <section className="app-card overflow-hidden">
             <div className="border-b border-slate-100 px-4 py-3.5">

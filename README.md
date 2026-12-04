@@ -102,11 +102,15 @@ Mock mode never contacts Meta, so test sends are labelled simulated and no messa
 
 ## Inbox and the 24-hour window
 
+Open **Inbox → New chat** to create a conversation with any WhatsApp number, even one you have never messaged. A new conversation starts template-only until the customer replies; ap_flow opens the template picker automatically. Use the filter chips (All, Unread, Open, Needs template), search by name or number, and the contact drawer to rename a contact, copy the number or switch between automatic and human mode.
+
 WhatsApp allows free-form text only for 24 hours after the customer last messaged you. ap_flow enforces this on the server:
 
 - Window open: the composer sends plain text.
 - Window closed: the API returns `409 WINDOW_CLOSED` and the UI offers an approved template instead.
 - Customer opted out: the API returns `409 OPTED_OUT` and nothing is sent.
+
+Incoming replies appear automatically through the Meta webhook. Settings now includes an **Incoming message health** card showing whether the app is subscribed to the WABA and when the last webhook event arrived. If it says no events have arrived, click **Subscribe in Meta**, then send a WhatsApp message to your business number. The webhook also records `messages` statuses and customer `STOP` replies as suppressions.
 
 `/intervene` switches the conversation to HUMAN mode and focuses the composer. `/intervene <message>` switches mode and sends that message. `/release` returns the chat to AUTO. `/help` lists the commands. Human mode is an explicit takeover; ap_flow does not run an automatic reply bot.
 

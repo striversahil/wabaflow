@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { getConversation, getInboxCounts, listConversations, listMessages } from "@/lib/inbox";
-import { getMetaSettings } from "@/lib/settings";
+import { getConversation, getInboxCounts, getLastWebhookAt, listConversations, listMessages } from "@/lib/inbox";
+import { getMetaSettings, getSendingSettings } from "@/lib/settings";
 import { listTemplates } from "@/lib/templates";
 import { InboxWorkspace } from "@/components/inbox/inbox-workspace";
 
@@ -16,11 +16,13 @@ export default async function InboxPage({
   searchParams: Promise<{ c?: string }>;
 }) {
   const params = await searchParams;
-  const [conversations, counts, templates, meta] = await Promise.all([
+  const [conversations, counts, templates, meta, sending, lastWebhookAt] = await Promise.all([
     listConversations(),
     getInboxCounts(),
     listTemplates("APPROVED"),
     getMetaSettings(),
+    getSendingSettings(),
+    getLastWebhookAt(),
   ]);
   const requested = typeof params.c === "string" ? params.c : null;
   const selectedId =
@@ -39,6 +41,8 @@ export default async function InboxPage({
       templates={templates}
       isMock={meta.mode === "mock"}
       initialSelectedId={selectedId}
+      defaultCountry={sending.defaultCountry}
+      lastWebhookAt={lastWebhookAt}
     />
   );
 }

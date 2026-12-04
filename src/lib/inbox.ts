@@ -5,6 +5,7 @@ import type {
   ConversationMode,
   ConversationRecord,
   InboxCounts,
+  InboxFilter,
   MessageRecord,
   MessageStatus,
 } from "./types";
@@ -25,14 +26,24 @@ const STATUS_RANK: Record<string, number> = {
   READ: 3,
 };
 
-export async function listConversations(filter: "all" | "unread" = "all", search = ""): Promise<ConversationRecord[]> {
+export async function listConversations(filter: InboxFilter = "all", search = ""): Promise<ConversationRecord[]> {
   const params: unknown[] = [];
   const clauses: string[] = [];
   if (filter === "unread") clauses.push("c.unread_count > 0");
+  if (filter === "open") {
+    clauses.push("c.service_window_expires_at IS NOT NULL AND c.service_window_expires_at > " + NOW_SQL);
+  }
+  if (filter === "needs_template") {
+    clauses.push(
+      "(c.service_window_expires_at IS NULL OR c.service_window_expires_at <= " +
+        NOW_SQL +
+        ") AND NOT EXISTS (SELECT 1 FROM suppressions sx WHERE sx.phone = c.phone)"
+    );
+  }
   const term = search.trim();
   if (term) {
     params.push("%" + term.toLowerCase() + "%");
-    clauses.push("(LOWER(c.name) LIKE $" + params.length + " OR LOWER(c.phone) LIKE $" + params.length + ")");
+    clauses.push("(LOWER(COALESCE(c.name, '')) LIKE $" + params.length + " OR LOWER(c.phone) LIKE $" + params.length + ")");
   }
   const where = clauses.length > 0 ? " WHERE " + clauses.join(" AND ") : "";
   const result = await q<ConversationRecord>(
@@ -51,10 +62,19 @@ export async function getConversationByPhone(phone: string): Promise<Conversatio
 }
 
 export async function getInboxCounts(): Promise<InboxCounts> {
-  const row = await one<{ total: number; unread: number }>(
-    "SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN unread_count > 0 THEN 1 ELSE 0 END),0) AS unread FROM conversations"
+  const row = await one<{ total: number; unread: number; open_count: number; needs_template: number }>(
+    `SELECT COUNT(*) AS total,
+       COALESCE(SUM(CASE WHEN unread_count > 0 THEN 1 ELSE 0 END),0) AS unread,
+       COALESCE(SUM(CASE WHEN service_window_expires_at IS NOT NULL AND service_window_expires_at > ${NOW_SQL} THEN 1 ELSE 0 END),0) AS open_count,
+       COALESCE(SUM(CASE WHEN (service_window_expires_at IS NULL OR service_window_expires_at <= ${NOW_SQL}) AND NOT EXISTS (SELECT 1 FROM suppressions s WHERE s.phone = conversations.phone) THEN 1 ELSE 0 END),0) AS needs_template
+     FROM conversations`
   );
-  return { all: Number(row?.total || 0), unread: Number(row?.unread || 0) };
+  return {
+    all: Number(row?.total || 0),
+    unread: Number(row?.unread || 0),
+    open: Number(row?.open_count || 0),
+    needs_template: Number(row?.needs_template || 0),
+  };
 }
 
 export async function ensureConversationForPhone(phone: string, profileName?: string | null): Promise<ConversationRecord> {
@@ -73,6 +93,32 @@ export async function ensureConversationForPhone(phone: string, profileName?: st
     conversation = (await getConversation(conversation.id)) as ConversationRecord;
   }
   return conversation;
+}
+
+export async function openConversationForPhone(
+  phone: string,
+  name?: string | null
+): Promise<{ conversation: ConversationRecord; created: boolean }> {
+  const existing = await getConversationByPhone(phone);
+  if (existing) {
+    const clean = name?.trim() || "";
+    if (clean && existing.name === existing.phone) {
+      await q("UPDATE conversations SET name = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1", [existing.id, clean]);
+      return { conversation: (await getConversation(existing.id)) as ConversationRecord, created: false };
+    }
+    return { conversation: existing, created: false };
+  }
+  return { conversation: await ensureConversationForPhone(phone, name), created: true };
+}
+
+export async function renameConversation(id: string, name: string): Promise<ConversationRecord | null> {
+  await q("UPDATE conversations SET name = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1", [id, name]);
+  return getConversation(id);
+}
+
+export async function getLastWebhookAt(): Promise<string | null> {
+  const row = await one<{ last_at: string | null }>("SELECT MAX(created_at) AS last_at FROM webhook_events");
+  return row?.last_at || null;
 }
 
 export async function listMessages(conversationId: string, before?: string | null, limit = 100): Promise<MessageRecord[]> {

@@ -389,6 +389,31 @@ export async function downloadPublicMedia(
   return { bytes: Buffer.from(array), mime, filename };
 }
 
+export async function listSubscribedApps(
+  config: MetaConfig
+): Promise<Array<{ id: string; name: string }>> {
+  if (config.mode === "mock") return [];
+  if (!config.wabaId) return [];
+  const response = await graphRequest<{
+    data?: Array<{
+      id?: string;
+      whatsapp_business_api_data?: { id?: string; name?: string };
+    }>;
+  }>(config, encodeURIComponent(config.wabaId) + "/subscribed_apps");
+  return (response.data || []).map((item) => ({
+    id: String(item.whatsapp_business_api_data?.id || item.id || ""),
+    name: String(item.whatsapp_business_api_data?.name || "Subscribed app"),
+  }));
+}
+
+export async function subscribeAppToWaba(config: MetaConfig): Promise<void> {
+  if (config.mode === "mock") return;
+  if (!config.wabaId) throw new MetaError("Add your WhatsApp Business Account ID first.", { httpStatus: 400 });
+  await graphRequest<{ success?: boolean }>(config, encodeURIComponent(config.wabaId) + "/subscribed_apps", {
+    method: "POST",
+  });
+}
+
 export async function fetchMetaTemplates(
   config: MetaConfig
 ): Promise<Array<{ id: string; name: string; status: string; category?: string; language?: string; rejected_reason?: string }>> {

@@ -195,9 +195,13 @@ export interface MessageRecord {
   updated_at: string;
 }
 
+export type InboxFilter = "all" | "unread" | "open" | "needs_template";
+
 export interface InboxCounts {
   all: number;
   unread: number;
+  open: number;
+  needs_template: number;
 }
 
 export interface ConnectionInfo {

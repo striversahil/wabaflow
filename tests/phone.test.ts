@@ -18,6 +18,11 @@ describe("normalizePhone", () => {
     expect(normalizePhone("0091 98765 43210", "IN")).toBe("+919876543210");
   });
 
+  it("handles WhatsApp wa_id digits without a plus sign", () => {
+    expect(normalizePhone("919876543210", "IN")).toBe("+919876543210");
+    expect(normalizePhone("14155550132", "IN")).toBe("+14155550132");
+  });
+
   it("rejects junk and empty input", () => {
     expect(normalizePhone("", "IN")).toBeNull();
     expect(normalizePhone("not-a-phone", "IN")).toBeNull();

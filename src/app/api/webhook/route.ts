@@ -99,8 +99,13 @@ export async function POST(request: Request): Promise<NextResponse> {
               timestamp: Number.isFinite(timestamp) && timestamp > 0 ? new Date(timestamp) : new Date(),
               raw: message,
             });
-          } catch {
+          } catch (error) {
             // Keep the webhook 200 so Meta does not replay the entire batch.
+            console.error("Could not record inbound WhatsApp message", {
+              wamid: String(message.id || ""),
+              phone,
+              error: error instanceof Error ? error.message : String(error),
+            });
           }
           const text = content.type === "TEXT" ? content.body : "";
           if (/^(stop|unsubscribe|opt.?out)$/i.test(text.trim())) {

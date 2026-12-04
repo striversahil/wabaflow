@@ -12,6 +12,29 @@ export function normalizePhone(raw: string | null | undefined, defaultCountry = 
   if (!value.startsWith("+")) {
     const country = (defaultCountry || "IN").toUpperCase();
     if (!supported.has(country)) return null;
+
+    // WhatsApp/Meta sends wa_id as international digits without a leading "+"
+    // (for example 919812345678). Prefer the international reading for long
+    // digit strings so inbound messages from any country parse correctly.
+    let international: ReturnType<typeof parsePhoneNumberFromString>;
+    try {
+      international = parsePhoneNumberFromString("+" + value);
+    } catch {
+      international = undefined;
+    }
+    if (international?.isValid() && value.length >= 11 && !value.startsWith("0")) {
+      return international.number;
+    }
+
+    let national: ReturnType<typeof parsePhoneNumberFromString>;
+    try {
+      national = parsePhoneNumberFromString(value, country as CountryCode);
+    } catch {
+      national = undefined;
+    }
+    if (national?.isValid()) return national.number;
+    if (international?.isValid()) return international.number;
+
     let callingCode = "";
     try {
       callingCode = getCountryCallingCode(country as CountryCode);
