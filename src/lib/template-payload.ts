@@ -88,8 +88,11 @@ export function validateTemplateInput(input: TemplateInput): string[] {
     }
   }
   if (["IMAGE", "VIDEO", "DOCUMENT"].includes(input.header_type)) {
-    if (!input.header_media_url || !/^https:\/\//.test(input.header_media_url)) {
-      errors.push("Media header requires a public HTTPS asset URL.");
+    const publicAsset =
+      /^https:\/\//.test(input.header_media_url || "") ||
+      /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(input.header_media_url || "");
+    if (!publicAsset) {
+      errors.push("Attach a media sample or use a public HTTPS asset URL.");
     }
   }
   if (input.footer_text && input.footer_text.length > 60) {

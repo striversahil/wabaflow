@@ -154,9 +154,19 @@ export default async function TemplateDetailPage({
                     {template.header_type === "TEXT" ? (
                       <p className="text-[12px] font-medium text-slate-700">{template.header_text}</p>
                     ) : template.header_media_url ? (
-                      <a href={template.header_media_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 break-all text-[11px] text-emerald-700 hover:underline">
-                        {template.header_media_url.slice(0, 58)} <ExternalLink size={10} className="shrink-0" />
-                      </a>
+                      <div className="space-y-1.5">
+                        {template.header_type === "IMAGE" ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={template.header_media_url}
+                            alt="Template header sample"
+                            className="h-24 w-full max-w-[240px] rounded-lg border border-slate-200 object-cover"
+                          />
+                        ) : null}
+                        <a href={template.header_media_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 hover:underline">
+                          View attached sample <ExternalLink size={10} className="shrink-0" />
+                        </a>
+                      </div>
                     ) : (
                       <p className="text-[11.5px] text-slate-400">No media attached</p>
                     )}

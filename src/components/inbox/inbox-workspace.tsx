@@ -22,7 +22,7 @@ import {
   Webhook,
 } from "lucide-react";
 import { COMMAND_HINTS, parseInboxCommand } from "@/lib/inbox-commands";
-import { isWindowOpen } from "@/lib/inbox-utils";
+import { isWindowOpen, mediaFilename } from "@/lib/inbox-utils";
 import type {
   ConversationMode,
   ConversationRecord,
@@ -34,6 +34,7 @@ import type {
 import { cn } from "../ui";
 import { Composer } from "./composer";
 import { ContactPanel } from "./contact-panel";
+import { InboxMessageMedia, SharedContactCard, SharedLocationCard } from "./inbox-message-content";
 import { NewChatDialog } from "./new-chat-dialog";
 import { TemplatePicker } from "./template-picker";
 
@@ -881,14 +882,36 @@ export function InboxWorkspace({
                                 {message.template_id ? " · template" : ""}
                               </p>
                             ) : null}
-                            <p
-                              className={cn(
-                                "whitespace-pre-wrap break-words text-[12.5px] leading-relaxed",
-                                outbound ? "text-white" : "text-[var(--ink)]"
-                              )}
-                            >
-                              {message.body || "[Message]"}
-                            </p>
+                            {message.type === "CONTACTS" ? (
+                              <SharedContactCard raw={message.raw} />
+                            ) : message.type === "LOCATION" ? (
+                              <SharedLocationCard raw={message.raw} />
+                            ) : (
+                              <>
+                                {message.media_id && ["IMAGE", "STICKER", "VIDEO", "AUDIO", "DOCUMENT"].includes(message.type) ? (
+                                  <InboxMessageMedia message={message} conversationId={selectedConversation.id} />
+                                ) : null}
+                                {message.body &&
+                                !(
+                                  message.media_id &&
+                                  ((message.type === "DOCUMENT" &&
+                                    (message.body === "[Document]" || message.body === mediaFilename(message.raw))) ||
+                                    ["AUDIO", "STICKER"].includes(message.type) ||
+                                    (["IMAGE", "VIDEO"].includes(message.type) &&
+                                      ["[Image]", "[Video]"].includes(message.body.trim())))
+                                ) ? (
+                                  <p
+                                    className={cn(
+                                      "whitespace-pre-wrap break-words text-[12.5px] leading-relaxed",
+                                      outbound ? "text-white" : "text-[var(--ink)]",
+                                      message.media_id && message.type !== "TEXT" ? "mt-1 block" : ""
+                                    )}
+                                  >
+                                    {message.body}
+                                  </p>
+                                ) : null}
+                              </>
+                            )}
                             {message.error_message ? (
                               <p className={cn("mt-1 text-[9.5px] leading-relaxed", outbound ? "text-rose-200" : "text-rose-600")}>
                                 {message.error_message}

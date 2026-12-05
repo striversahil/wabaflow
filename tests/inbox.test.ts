@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { parseInboxCommand } from "../src/lib/inbox-commands";
-import { describeInboundMessage, isWindowOpen, previewText } from "../src/lib/inbox-utils";
+import {
+  describeInboundMessage,
+  isWindowOpen,
+  mediaFilename,
+  previewText,
+  sharedContacts,
+  sharedLocation,
+} from "../src/lib/inbox-utils";
 
 describe("parseInboxCommand", () => {
   it("leaves plain text alone", () => {
@@ -65,6 +72,75 @@ describe("describeInboundMessage", () => {
       mediaId: null,
       mediaMime: null,
     });
+  });
+
+  it("includes shared contact details in the conversation preview", () => {
+    const message = {
+      type: "contacts",
+      contacts: [
+        {
+          name: { formatted_name: "Neha Kapoor" },
+          org: { company: "Northstar" },
+          phones: [{ phone: "+91 98765 43210", wa_id: "919876543210" }],
+          emails: [{ email: "neha@example.com" }],
+        },
+      ],
+    };
+    expect(describeInboundMessage(message)).toEqual({
+      type: "CONTACTS",
+      body: "[Contact] Neha Kapoor · Northstar · +91 98765 43210",
+      mediaId: null,
+      mediaMime: null,
+    });
+  });
+});
+
+describe("shared contact and media metadata", () => {
+  const contact = {
+    name: { formatted_name: "Neha Kapoor" },
+    org: { company: "Northstar", title: "Founder" },
+    phones: [{ phone: "+91 98765 43210", wa_id: "919876543210" }],
+    emails: [{ email: "neha@example.com" }],
+  };
+
+  it("extracts names, organizations, phones and emails", () => {
+    expect(sharedContacts({ contacts: [contact] })).toEqual([
+      {
+        name: "Neha Kapoor",
+        organization: "Founder · Northstar",
+        phones: ["+91 98765 43210"],
+        emails: ["neha@example.com"],
+      },
+    ]);
+  });
+
+  it("drops literal null placeholders from Meta", () => {
+    expect(
+      sharedContacts({
+        contacts: [
+          {
+            name: { formatted_name: "Muskan Sales" },
+            org: { company: "null" },
+            phones: [{ phone: "+91 98104 31386", wa_id: "919810431386" }],
+          },
+        ],
+      })
+    ).toEqual([
+      { name: "Muskan Sales", organization: "", phones: ["+91 98104 31386"], emails: [] },
+    ]);
+  });
+
+  it("survives malformed payloads", () => {
+    expect(sharedContacts(null)).toEqual([]);
+    expect(sharedContacts({ contacts: "nope" })).toEqual([]);
+    expect(sharedLocation({ location: { latitude: "bad" } })).toBeNull();
+  });
+
+  it("reads location and document metadata", () => {
+    expect(
+      sharedLocation({ location: { latitude: 19.07, longitude: 72.87, name: "Office", address: "BKC" } })
+    ).toEqual({ latitude: 19.07, longitude: 72.87, name: "Office", address: "BKC" });
+    expect(mediaFilename({ document: { filename: "quote.pdf" } })).toBe("quote.pdf");
   });
 });
 

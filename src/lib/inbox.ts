@@ -121,6 +121,10 @@ export async function getLastWebhookAt(): Promise<string | null> {
   return row?.last_at || null;
 }
 
+export async function getMessage(id: string, conversationId: string): Promise<MessageRecord | null> {
+  return one<MessageRecord>("SELECT * FROM messages WHERE id = $1 AND conversation_id = $2", [id, conversationId]);
+}
+
 export async function listMessages(conversationId: string, before?: string | null, limit = 100): Promise<MessageRecord[]> {
   if (before) {
     const result = await q<MessageRecord>(

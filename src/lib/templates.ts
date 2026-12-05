@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { q, one } from "./db";
+import { getMediaAsset, mediaBytes } from "./media";
 import { getMetaSettings } from "./settings";
 import {
   createMetaTemplate,
@@ -139,6 +140,16 @@ export async function updateTemplate(id: string, input: TemplateInput): Promise<
   return updated;
 }
 
+function localMediaId(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    const path = new URL(value).pathname;
+    return /^\/api\/media\/([0-9a-f-]{36})\/?$/i.exec(path)?.[1] || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function submitTemplate(id: string): Promise<TemplateRecord> {
   const template = await getTemplate(id);
   if (!template) throw new Error("Template not found.");
@@ -150,9 +161,28 @@ export async function submitTemplate(id: string): Promise<TemplateRecord> {
   const config = await getMetaSettings();
   let handle: string | undefined;
   if (["IMAGE", "VIDEO", "DOCUMENT"].includes(template.header_type)) {
-    if (!input.header_media_url) throw new Error("A public media URL is required for this header.");
-    const media = await downloadPublicMedia(input.header_media_url);
-    handle = await uploadTemplateSample(config, media.bytes, media.mime, media.filename);
+    if (!input.header_media_url) throw new Error("Attach a media sample for this header.");
+    if (config.mode === "mock") {
+      handle = await uploadTemplateSample(config, Buffer.alloc(0), "image/jpeg", "sample.jpg");
+    } else {
+      const storedId = localMediaId(input.header_media_url);
+      if (storedId) {
+        const stored = await getMediaAsset(storedId);
+        const storedBytes = stored ? mediaBytes(stored.data) : null;
+        if (!stored || !storedBytes) {
+          throw new Error("The attached media sample is missing. Replace it and submit again.");
+        }
+        handle = await uploadTemplateSample(
+          config,
+          Buffer.from(storedBytes),
+          stored.mime,
+          stored.filename
+        );
+      } else {
+        const media = await downloadPublicMedia(input.header_media_url);
+        handle = await uploadTemplateSample(config, media.bytes, media.mime, media.filename);
+      }
+    }
   }
   const payload = buildCreatePayload(input, handle);
   const result = await createMetaTemplate(config, payload);

@@ -8,12 +8,12 @@ WhatsApp operations, handled. ap_flow is a focused WhatsApp Cloud API console fo
 
 ## What it does
 
-- **Template workflow** — write a template, preview it in a WhatsApp-style phone, submit it to Meta and track PENDING / APPROVED / REJECTED / PAUSED / DISABLED status.
+- **Template workflow** — write a template, attach an image, video or PDF sample directly from your device, preview it in a WhatsApp-style phone, submit it to Meta and track PENDING / APPROVED / REJECTED / PAUSED / DISABLED status.
 - **Template test sends** — send an approved template to any WhatsApp number, with live variable and media-header previews, then jump into the resulting inbox conversation.
 - **Excel / CSV imports** — auto-map phone and variable columns, normalise numbers to E.164, deduplicate and filter opt-outs.
 - **Campaign builder** — choose an approved template, validate the audience, set a sending rate and launch or save a draft.
 - **Live delivery monitoring** — sent, delivered, read and failed counts, per-recipient status and downloadable reports.
-- **Human inbox** — receive customer replies, see media placeholders, unread counts and the 24-hour service window, then take over with free-form text.
+- **Human inbox** — receive customer replies, view inbound images, documents, audio, shared contact cards and locations, track unread counts and the 24-hour service window, then take over with free-form text.
 - **Inbox commands** — type /intervene, /release or /help directly in the composer. Plain text sends normally when the window is open.
 - **Opt-out manager** — maintain a suppression list and apply it to every import and send.
 - **Meta settings** — encrypted token storage, webhook URL, connection test and a safe mock mode for demos.
@@ -110,7 +110,9 @@ WhatsApp allows free-form text only for 24 hours after the customer last message
 - Window closed: the API returns `409 WINDOW_CLOSED` and the UI offers an approved template instead.
 - Customer opted out: the API returns `409 OPTED_OUT` and nothing is sent.
 
-Incoming replies appear automatically through the Meta webhook. Settings now includes an **Incoming message health** card showing whether the app is subscribed to the WABA and when the last webhook event arrived. If it says no events have arrived, click **Subscribe in Meta**, then send a WhatsApp message to your business number. The webhook also records `messages` statuses and customer `STOP` replies as suppressions.
+Incoming replies appear automatically through the Meta webhook. Images, stickers, documents, video and voice notes render inline through an authenticated media proxy; shared WhatsApp contact cards show the name, organisation, phone numbers and email addresses, and locations open in Maps. Settings includes an **Incoming message health** card showing whether the app is subscribed to the WABA and when the last webhook event arrived. If it says no events have arrived, click **Subscribe in Meta**, then send a WhatsApp message to your business number. The webhook also records `messages` statuses and customer `STOP` replies as suppressions.
+
+Media headers in the template builder take a file straight from your device. ap_flow stores the sample, exposes a stable HTTPS URL to Meta for review, and reuses that same URL when the approved template is sent. Images are resized in the browser when needed; samples must be under 1.6 MB because they are stored in D1.
 
 `/intervene` switches the conversation to HUMAN mode and focuses the composer. `/intervene <message>` switches mode and sends that message. `/release` returns the chat to AUTO. `/help` lists the commands. Human mode is an explicit takeover; ap_flow does not run an automatic reply bot.
 
@@ -123,6 +125,8 @@ open-next.config.ts                    OpenNext Cloudflare config
 src/app/(app)                          authenticated product pages
 src/app/(app)/inbox                    conversation list and chat workspace
 src/app/api/inbox                      list, thread, read, mode, send, demo routes
+src/app/api/inbox/[id]/media           authenticated proxy for inbound WhatsApp media
+src/app/api/media                      template sample upload and public asset serving
 src/app/api/webhook                    Meta inbound and delivery-status webhook
 src/app/api/jobs/tick                  cron-protected campaign tick
 src/components/inbox                   composer, template picker, workspace

@@ -44,6 +44,11 @@ export async function initDb(): Promise<void> {
         .first<{ name: string }>();
       if (!table) {
         await db.exec(SCHEMA);
+      } else {
+        // Additive migrations for databases created before these tables existed.
+        await db.exec(
+          "CREATE TABLE IF NOT EXISTS media_assets (id TEXT PRIMARY KEY, filename TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, data BLOB NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);"
+        );
       }
       const user = await db.prepare("SELECT COUNT(*) AS count FROM users").first<{ count: number }>();
       if (!user || Number(user.count) === 0) {

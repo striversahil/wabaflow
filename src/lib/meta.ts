@@ -385,8 +385,70 @@ export async function downloadPublicMedia(
     throw new MetaError("Header media must be smaller than 20 MB in this build.", { httpStatus: 400 });
   }
   const mime = (response.headers.get("content-type") || "application/octet-stream").split(";")[0];
-  const filename = parsed.pathname.split("/").filter(Boolean).pop() || "header-sample";
+  const disposition = response.headers.get("content-disposition") || "";
+  const dispositionName = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)?.[1]?.trim();
+  let filename = dispositionName || parsed.pathname.split("/").filter(Boolean).pop() || "header-sample";
+  try {
+    filename = decodeURIComponent(filename);
+  } catch {
+    // Keep the raw filename when the server sends malformed percent encoding.
+  }
   return { bytes: Buffer.from(array), mime, filename };
+}
+
+export async function fetchInboundMedia(
+  config: MetaConfig,
+  mediaId: string
+): Promise<{ bytes: ArrayBuffer; mime: string }> {
+  if (config.mode === "mock") {
+    throw new MetaError("Demo media is not available in test mode.", {
+      title: "Media unavailable",
+      httpStatus: 404,
+    });
+  }
+  if (!mediaId) {
+    throw new MetaError("This message has no media attached.", { httpStatus: 404 });
+  }
+  const info = await graphRequest<{ url?: string; mime_type?: string; file_size?: number }>(
+    config,
+    encodeURIComponent(mediaId)
+  );
+  if (!info.url) {
+    throw new MetaError("Meta did not return a download URL for this media.", {
+      title: "Media unavailable",
+      httpStatus: 502,
+    });
+  }
+  let response: Response;
+  try {
+    response = await fetch(info.url, {
+      headers: { Authorization: "Bearer " + config.accessToken },
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch {
+    throw new MetaError("Could not download this media from Meta.", {
+      title: "Media download failed",
+      retryable: true,
+      httpStatus: 503,
+    });
+  }
+  if (!response.ok) {
+    throw new MetaError("Meta rejected the media download (" + response.status + ").", {
+      title: "Media unavailable",
+      httpStatus: 502,
+    });
+  }
+  const bytes = await response.arrayBuffer();
+  if (bytes.byteLength > 20 * 1024 * 1024) {
+    throw new MetaError("This media file is too large to preview.", {
+      title: "Media too large",
+      httpStatus: 413,
+    });
+  }
+  return {
+    bytes,
+    mime: info.mime_type || response.headers.get("content-type")?.split(";")[0] || "application/octet-stream",
+  };
 }
 
 export async function listSubscribedApps(

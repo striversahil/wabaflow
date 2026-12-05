@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -13,12 +13,14 @@ import {
   Link2,
   Loader2,
   MessageSquarePlus,
+  Paperclip,
   Phone,
   Plus,
   Save,
   Send,
   Trash2,
   Type,
+  UploadCloud,
   Video,
   X,
 } from "lucide-react";
@@ -65,6 +67,53 @@ const BUTTON_TYPES: Array<{ value: ButtonType; label: string }> = [
   { value: "COPY_CODE", label: "Copy code" },
 ];
 
+const MEDIA_UPLOAD_LIMIT = 1.6 * 1024 * 1024;
+const IMAGE_COMPRESS_TARGET = 1.3 * 1024 * 1024;
+
+function mediaAccept(type: HeaderType): string {
+  if (type === "IMAGE") return "image/jpeg,image/png";
+  if (type === "VIDEO") return "video/mp4,video/3gpp";
+  if (type === "DOCUMENT") return "application/pdf";
+  return "";
+}
+
+function formatBytes(value: number): string {
+  if (value < 1024 * 1024) return Math.max(1, Math.round(value / 1024)) + " KB";
+  return (value / (1024 * 1024)).toFixed(1) + " MB";
+}
+
+async function compressImage(file: File): Promise<File> {
+  if (file.type === "image/gif" || file.size <= IMAGE_COMPRESS_TARGET) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) {
+      bitmap.close();
+      return file;
+    }
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+
+    let blob: Blob | null = null;
+    for (let quality = 0.86; quality >= 0.5; quality -= 0.12) {
+      blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+      if (blob && blob.size <= IMAGE_COMPRESS_TARGET) break;
+    }
+    if (!blob) return file;
+    if (blob.size >= file.size && file.size <= MEDIA_UPLOAD_LIMIT) return file;
+    const name = file.name.replace(/\.[^.]+$/, "") + ".jpg";
+    return new File([blob], name, { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
+}
+
 function Section({ step, title, description, children }: {
   step: string;
   title: string;
@@ -108,8 +157,87 @@ export function TemplateBuilder({
   const [samples, setSamples] = useState<Record<string, string>>(initial?.samples || {});
   const [error, setError] = useState("");
   const [saving, setSaving] = useState<"draft" | "submit" | null>(null);
+  const [mediaName, setMediaName] = useState("");
+  const [mediaPreview, setMediaPreview] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const mediaInputRef = useRef<HTMLInputElement>(null);
+  const previewObjectUrl = useRef<string | null>(null);
 
   const variables = extractVariables(body);
+
+  useEffect(() => {
+    return () => {
+      if (previewObjectUrl.current) URL.revokeObjectURL(previewObjectUrl.current);
+    };
+  }, []);
+
+  function clearLocalPreview() {
+    if (previewObjectUrl.current) {
+      URL.revokeObjectURL(previewObjectUrl.current);
+      previewObjectUrl.current = null;
+    }
+    setMediaPreview("");
+  }
+
+  function changeHeaderType(next: HeaderType) {
+    if (next === headerType) return;
+    setHeaderType(next);
+    setMediaUrl("");
+    setMediaName("");
+    clearLocalPreview();
+  }
+
+  function removeMedia() {
+    setMediaUrl("");
+    setMediaName("");
+    clearLocalPreview();
+    if (mediaInputRef.current) mediaInputRef.current.value = "";
+  }
+
+  async function attachMedia(file: File) {
+    setError("");
+    if (!["IMAGE", "VIDEO", "DOCUMENT"].includes(headerType)) return;
+    const accepted = mediaAccept(headerType).split(",");
+    if (file.type && !accepted.includes(file.type)) {
+      setError("Use a supported " + headerType.toLowerCase() + " file.");
+      return;
+    }
+    if (!file.type) {
+      setError("This file type is not supported.");
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const prepared = headerType === "IMAGE" ? await compressImage(file) : file;
+      if (prepared.size > MEDIA_UPLOAD_LIMIT) {
+        setError("That file is too large. Keep the sample under 1.6 MB.");
+        return;
+      }
+      clearLocalPreview();
+      const localUrl = URL.createObjectURL(prepared);
+      previewObjectUrl.current = localUrl;
+      setMediaPreview(localUrl);
+
+      const form = new FormData();
+      form.append("file", prepared);
+      const response = await fetch("/api/media", { method: "POST", body: form });
+      const data = (await response.json()) as { url?: string; filename?: string; error?: string };
+      if (!response.ok || !data.url) {
+        setError(data.error || "Could not upload that attachment.");
+        clearLocalPreview();
+        return;
+      }
+      setMediaUrl(data.url);
+      setMediaName(data.filename || prepared.name);
+    } catch {
+      setError("Could not upload that attachment. Try again.");
+      clearLocalPreview();
+    } finally {
+      setUploading(false);
+      if (mediaInputRef.current) mediaInputRef.current.value = "";
+    }
+  }
   const positional = variables.length === 0 || variables.every((value) => /^\d+$/.test(value));
 
   function updateName(value: string) {
@@ -156,6 +284,9 @@ export function TemplateBuilder({
     setError("");
     if (!name.trim()) return setError("Give the template a name.");
     if (!body.trim()) return setError("Write the message body.");
+    if (["IMAGE", "VIDEO", "DOCUMENT"].includes(headerType) && !mediaUrl.trim()) {
+      return setError("Attach a " + headerType.toLowerCase() + " sample before saving this template.");
+    }
     for (const variable of variables) {
       if (!samples[variable]?.trim()) return setError("Add a sample value for {{" + variable + "}}.");
     }
@@ -222,11 +353,11 @@ export function TemplateBuilder({
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => save("draft")} disabled={saving !== null} className="btn btn-ghost">
+            <button type="button" onClick={() => save("draft")} disabled={saving !== null || uploading} className="btn btn-ghost">
               {saving === "draft" ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
               Save draft
             </button>
-            <button type="button" onClick={() => save("submit")} disabled={saving !== null} className="btn btn-primary">
+            <button type="button" onClick={() => save("submit")} disabled={saving !== null || uploading} className="btn btn-primary">
               {saving === "submit" ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
               Submit for review
             </button>
@@ -302,7 +433,8 @@ export function TemplateBuilder({
                 <button
                   key={option.value}
                   type="button"
-                  onClick={() => setHeaderType(option.value)}
+                  onClick={() => changeHeaderType(option.value)}
+                  disabled={uploading}
                   className={cn(
                     "inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-medium transition",
                     headerType === option.value ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200/70"
@@ -321,12 +453,94 @@ export function TemplateBuilder({
             ) : null}
             {["IMAGE", "VIDEO", "DOCUMENT"].includes(headerType) ? (
               <div>
-                <label className="label" htmlFor="media-url">Public media URL</label>
-                <div className="relative">
-                  <Link2 size={14} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input id="media-url" value={mediaUrl} onChange={(event) => setMediaUrl(event.target.value)} className="input pl-9" placeholder="https://cdn.example.com/header.jpg" />
-                </div>
-                <p className="hint mt-1.5">HTTPS only. Meta downloads this once when the template is submitted. Image max 5 MB, video 16 MB.</p>
+                <label className="label">Sample {headerType.toLowerCase()}</label>
+                <input
+                  ref={mediaInputRef}
+                  type="file"
+                  accept={mediaAccept(headerType)}
+                  className="sr-only"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) void attachMedia(file);
+                  }}
+                />
+                {uploading ? (
+                  <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-3">
+                    <Loader2 size={17} className="shrink-0 animate-spin text-emerald-600" />
+                    <div>
+                      <p className="text-[12px] font-semibold text-emerald-900">Uploading your sample…</p>
+                      <p className="mt-0.5 text-[10.5px] text-emerald-700">This file is stored privately and served over HTTPS for Meta review.</p>
+                    </div>
+                  </div>
+                ) : mediaUrl ? (
+                  <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-2.5">
+                    {headerType === "IMAGE" ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={mediaPreview || mediaUrl}
+                        alt="Template header sample"
+                        className="h-14 w-14 shrink-0 rounded-lg border border-slate-200 object-cover"
+                      />
+                    ) : (
+                      <div className="grid h-14 w-14 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white text-slate-500">
+                        {headerType === "VIDEO" ? <Video size={20} /> : <FileText size={20} />}
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[11.5px] font-semibold text-slate-800">
+                        {mediaName || (headerType === "DOCUMENT" ? "PDF attachment" : "Media sample attached")}
+                      </p>
+                      <p className="mt-0.5 flex items-center gap-1 text-[10px] text-emerald-700">
+                        <Check size={10} /> Ready for Meta review
+                      </p>
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <button type="button" onClick={() => mediaInputRef.current?.click()} className="text-[10px] font-semibold text-emerald-700 hover:underline">
+                          Replace
+                        </button>
+                        <span className="text-slate-300">·</span>
+                        <button type="button" onClick={removeMedia} className="text-[10px] font-semibold text-slate-500 hover:text-rose-600">
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => mediaInputRef.current?.click()}
+                    className="flex w-full items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-3.5 py-4 text-left transition hover:border-emerald-300 hover:bg-emerald-50/40"
+                  >
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-emerald-600 ring-1 ring-slate-200">
+                      <UploadCloud size={18} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-[12px] font-semibold text-slate-800">Attach {headerType.toLowerCase()} from your device</span>
+                      <span className="mt-0.5 block text-[10.5px] text-slate-500">
+                        {headerType === "IMAGE" ? "JPG, PNG, WebP or GIF" : headerType === "VIDEO" ? "MP4 or 3GP" : "PDF"} · under 1.6 MB
+                      </span>
+                    </span>
+                    <Paperclip size={15} className="ml-auto shrink-0 text-slate-400" />
+                  </button>
+                )}
+                <p className="hint mt-1.5">
+                  Attach the exact sample Meta should review. Images are resized automatically when needed; no public URL required.
+                </p>
+                <details className="mt-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+                  <summary className="cursor-pointer select-none text-[10.5px] font-medium text-slate-500">Already have a hosted HTTPS URL?</summary>
+                  <div className="relative mt-2">
+                    <Link2 size={14} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      value={mediaUrl}
+                      onChange={(event) => {
+                        setMediaUrl(event.target.value);
+                        setMediaName("");
+                        clearLocalPreview();
+                      }}
+                      className="input pl-9"
+                      placeholder="https://cdn.example.com/header.jpg"
+                    />
+                  </div>
+                </details>
               </div>
             ) : null}
           </Section>
@@ -447,7 +661,8 @@ export function TemplateBuilder({
                 template={{
                   header_type: headerType,
                   header_text: headerText,
-                  header_media_url: mediaUrl,
+                  header_media_url: mediaPreview || mediaUrl,
+                  header_media_name: mediaName,
                   body_text: body,
                   footer_text: footer,
                   buttons,

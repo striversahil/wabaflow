@@ -7,6 +7,7 @@ export interface PreviewTemplate {
   header_type: HeaderType;
   header_text?: string | null;
   header_media_url?: string | null;
+  header_media_name?: string | null;
   body_text: string;
   footer_text?: string | null;
   buttons?: TemplateButton[];
@@ -57,7 +58,7 @@ export function TemplatePreview({ template }: { template: PreviewTemplate }) {
                   <FileText size={15} />
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate text-[11px] font-medium text-slate-700">Attachment.pdf</p>
+                  <p className="truncate text-[11px] font-medium text-slate-700">{template.header_media_name || "Attachment.pdf"}</p>
                   <p className="text-[9px] text-slate-400">PDF document</p>
                 </div>
               </div>

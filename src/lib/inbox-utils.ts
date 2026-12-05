@@ -22,6 +22,81 @@ export interface InboundContent {
   mediaMime: string | null;
 }
 
+export interface SharedContact {
+  name: string;
+  organization: string;
+  phones: string[];
+  emails: string[];
+}
+
+export interface SharedLocation {
+  latitude: number;
+  longitude: number;
+  name: string;
+  address: string;
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+function asText(value: unknown): string {
+  const text = typeof value === "string" ? value.trim() : "";
+  return /^(null|undefined|n\/a|na|-)$/i.test(text) ? "" : text;
+}
+
+function asList(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value) ? value.map(asRecord) : [];
+}
+
+function unique(values: string[]): string[] {
+  return [...new Set(values.filter(Boolean))];
+}
+
+export function sharedContacts(raw: unknown): SharedContact[] {
+  const message = asRecord(raw);
+  return asList(message.contacts).slice(0, 10).map((contact) => {
+    const name = asRecord(contact.name);
+    const organization = asRecord(contact.org);
+    const formatted =
+      asText(name.formatted_name) ||
+      [name.first_name, name.middle_name, name.last_name].map(asText).filter(Boolean).join(" ");
+    // Meta repeats the same number in phone and wa_id; prefer the formatted phone.
+    const phones = asList(contact.phones).map((phone) => asText(phone.phone) || asText(phone.wa_id));
+    const emails = asList(contact.emails).map((email) => asText(email.email));
+    return {
+      name: formatted || "Shared contact",
+      organization: [asText(organization.title), asText(organization.company)].filter(Boolean).join(" · "),
+      phones: unique(phones),
+      emails: unique(emails),
+    };
+  });
+}
+
+export function sharedLocation(raw: unknown): SharedLocation | null {
+  const message = asRecord(raw);
+  const location = asRecord(message.location);
+  const latitude = Number(location.latitude);
+  const longitude = Number(location.longitude);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  return {
+    latitude,
+    longitude,
+    name: asText(location.name),
+    address: asText(location.address),
+  };
+}
+
+export function mediaFilename(raw: unknown): string | null {
+  const message = asRecord(raw);
+  for (const key of ["document", "audio", "video", "image"]) {
+    const media = asRecord(message[key]);
+    const filename = asText(media.filename);
+    if (filename) return filename;
+  }
+  return null;
+}
+
 export function isWindowOpen(expiresAt: string | null | undefined, now = Date.now()): boolean {
   if (!expiresAt) return false;
   const value = new Date(expiresAt).getTime();
@@ -96,9 +171,10 @@ export function describeInboundMessage(message: MessageLike): InboundContent {
       return { type: "LOCATION", body: label ? "[Location] " + label : "[Location]", mediaId: null, mediaMime: null };
     }
     case "contacts": {
-      const first = Array.isArray(message.contacts) ? message.contacts[0] : null;
-      const name = first?.name?.formatted_name || first?.name?.first_name;
-      return { type: "CONTACTS", body: name ? "[Contact] " + name : "[Contact]", mediaId: null, mediaMime: null };
+      const contacts = sharedContacts(message);
+      const first = contacts[0];
+      const detail = first ? [first.name, first.organization, first.phones[0]].filter(Boolean).join(" · ") : "";
+      return { type: "CONTACTS", body: detail ? "[Contact] " + detail : "[Contact]", mediaId: null, mediaMime: null };
     }
     case "button":
       return { type: "BUTTON", body: cap(message.button?.text, "[Button reply]"), mediaId: null, mediaMime: null };
